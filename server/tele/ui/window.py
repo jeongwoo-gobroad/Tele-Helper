@@ -12,7 +12,8 @@ from ..store import DEFAULTS, LIMITS, VOICES
 from .icons import flag
 from .widgets import (
     BLUE, CENTER, INK, LEFT, MENU, RED, SUBTLE, TEAL,
-    Bubble, Feed, ReplyOption, Style, Tile, add_chart, add_sources, article, column, korean_date, row, stepper,
+    Bubble, Feed, ReplyOption, SourceCard, Style, Tile, add_chart, add_sources, article, column,
+    korean_date, practice_button, row, stepper,
 )
 
 LESSONS = {
@@ -22,6 +23,11 @@ LESSONS = {
         "인사하기", "식당 주문", "길 묻기", "물건 사기",
         "호텔 체크인", "병원 방문", "공항 수속", "취미 이야기",
     ]),
+}
+
+PRACTICES = {
+    "study": ("학습", "한국어 풀이를 보며 한 문장씩 연습해요."),
+    "conversation": ("실제 회화", "외국어로 대화하고 한국어 리뷰를 받아요."),
 }
 
 VOICE_LABELS = {
@@ -95,9 +101,10 @@ class Window(QWidget):
         self.layout_box.addWidget(self.page)
         stack = column(self.page)
         t, p = self.theme, self.p
-        self.body = column(gap=p(18))
+        self.content = QWidget()
+        self.body = column(self.content, gap=p(18))
         self.body.setContentsMargins(p(32), p(32), p(32), p(26))
-        stack.addLayout(self.body, 1)
+        stack.addWidget(self.content, 1)
         footer = QFrame()
         footer.setObjectName("footer")
         nav = row(footer, gap=p(12))
@@ -162,19 +169,27 @@ class Window(QWidget):
         self.status = None
         self.record = None
         self.web_reference = None
+        self.assist_search = False
         self.deep = None
         self.deep_prompt = None
+        self.source_card = None
+        self.source_view = None
         self.controls = []
         self.can_review = False
+        self.review_button = None
+        self.sent_speech = False
+        self.review_ready = False
 
     def _back(self):
-        if self.step == "ai_voice":
+        if self.source_card:
+            self._close_source()
+        elif self.step == "ai_voice":
             self._enter("settings")
         elif self.step == "detail":
             self._history()
         elif self.step in ("level", "situation"):
             self._choices("language" if self.step == "level" else "level")
-        elif self.step == "lesson":
+        elif self.step in ("lesson", "reviewing", "reviewed"):
             self._leave()
             self._choices("situation")
             self._activate()
@@ -207,7 +222,7 @@ class Window(QWidget):
                 "전원 끄기", lambda: self.backend.action("shutdown", {}), danger=True,
             )
         elif mode == "learn":
-            self.lesson = {}
+            self.lesson = {"practice": "study"}
             self._choices("language")
         elif mode == "history":
             self.records = []
@@ -301,26 +316,36 @@ class Window(QWidget):
     def _choices(self, step):
         self.step = step
         self.deep = None
+        self.web_reference = None
         t = self.theme
-        self._shell("AI와 외국어 학습하기")
+        practice = self.lesson["practice"]
+        self._shell("AI와 외국어 학습하기" if step == "language" else self._lesson_title())
         prompt, choices = LESSONS[step]
-        if step != "language":
+        if step == "language":
+            self.body.addStretch()
+            self.body.addWidget(t.label("어떻게 연습할까요?", 36, INK, True))
+            for key, (title, hint) in PRACTICES.items():
+                choose = partial(self.lesson.update, practice=key)
+                self.body.addWidget(practice_button(t, key, title, hint, key == practice, choose))
+        else:
             level = self.lesson["level"] if step == "situation" else ""
             self._language_row(self.lesson["language"], level=level)
         self.body.addStretch()
         self.body.addWidget(t.label(prompt, 36, INK, True))
         if step == "situation":
-            options = row(gap=self.p(18))
-            self.deep = ReplyOption(t, "deep", 222)
-            self.deep.setFixedHeight(self.p(82))
-            options.addWidget(self.deep)
-            options.addWidget(t.label("고르면 첫 답변부터 적용돼요.", 24, SUBTLE), 1)
+            self.body.addWidget(t.label("상황을 누르면 시작해요. 웹 참고를 켜면 인터넷에서 찾아봐요.", 24, SUBTLE))
+            options = row(gap=self.p(16))
+            self.web_reference = ReplyOption(t, "web-reference", 320)
+            self.deep = ReplyOption(t, "deep", 320)
+            for box in (self.web_reference, self.deep):
+                box.setFixedHeight(self.p(82))
+                options.addWidget(box)
             self.body.addLayout(options)
         grid = QGridLayout()
         grid.setSpacing(self.p(16))
         columns = 2 if step == "situation" else 1
         for i, choice in enumerate(choices):
-            pick = lambda c=choice: self._pick(step, c)
+            pick = partial(self._pick, step, choice)
             caption = {"초급": "초급  |  처음 시작해요", "하": "하  |  짧게 말해요",
                        "중": "중  |  대화를 이어 가요"}.get(choice, choice)
             button = t.button("" if step == "language" else caption, pick, height=126, size=32,
@@ -331,32 +356,47 @@ class Window(QWidget):
         self.body.addLayout(grid)
         self.body.addStretch()
 
+    def _lesson_title(self):
+        return "AI와 실제 회화" if self.lesson["practice"] == "conversation" else "AI와 외국어 학습"
+
     def _pick(self, step, choice):
         self.lesson[step] = choice
         if step == "situation":
             deep = self.deep.isChecked()
+            web = self.web_reference.isChecked()
             self.step = "lesson"
             self._conversation()
             self.deep.setChecked(deep)
+            self.web_reference.setChecked(web)
             self._begin_reply()
-            self.backend.action("learn", {**self.lesson, "deep": deep})
+            self.backend.action("learn", {**self.lesson, "deep": deep, "web_required": web})
         else:
             self._choices("level" if step == "language" else "situation")
 
     def _conversation(self):
         t = self.theme
         title = " ".join(MENU[self.mode][:2])
-        self._shell(title, "AI가 말을 글로 바꿔요. 답변은 AI 음성이에요.")
+        subtitle = "AI가 말을 글로 바꿔요. 답변은 AI 음성이에요."
+        if self.mode == "learn":
+            title = self._lesson_title()
+            if self.lesson["situation"] == "호텔 체크인":
+                subtitle = "AI와 연습해요. 실제 이름과 번호는 말하지 마세요."
+        self.assist_search = self.mode == "assist" and getattr(self.backend, "assist_search", False)
+        if self.mode == "assist":
+            subtitle = "필요하면 인터넷 자료도 확인해요." if self.assist_search else "인터넷 검색 없이 연습해요."
+            subtitle += "\n비밀번호와 인증번호는 가려 주세요."
+        self._shell(title, subtitle)
         if self.mode == "assist":
             self._phone(5)
         elif self.mode == "learn":
             self._language_row(self.lesson["language"], self.lesson["situation"], self.lesson["level"])
-        self.feed = Feed(t)
+        self.feed = Feed(t, self._open_source if self.mode == "assist" else None)
         self.feed.setMinimumHeight(self.p(170))
         self.body.addWidget(self.feed, 3)
         if self.mode == "assist":
             self._bubble("안내", "질문이나 진행 상황을 보낼 때 화면 사진도 AI에게 보내요. "
-                         "비밀번호와 인증번호는 가려 주세요.")
+                         "표시와 설명이 다르면 누르지 말고 ‘잘 안돼요’를 골라 주세요." if self.assist_search else
+                         "연습용 답변이 나와요. 화면에 표시된 칸을 찾아보세요.")
         elif self.mode == "chat":
             self._bubble("안내", "‘웹 참고’를 누르면 인터넷에서 찾아봐요. "
                          "고르지 않아도 어려운 질문은 찾아볼 수 있어요.")
@@ -372,7 +412,57 @@ class Window(QWidget):
                 progress.addWidget(button, 1)
             self.body.addLayout(progress)
         self._voice()
+        if self.mode == "learn" and self.lesson["practice"] == "conversation":
+            self.review_button = t.button("회화 끝내고 한국어 리뷰 보기", self._review,
+                                          tone="soft", name="review", image="check", width=650)
+            self.body.addWidget(self.review_button)
         self._sync()
+
+    def _review(self):
+        if (self.step != "lesson" or not self.review_ready or self.busy
+                or self.recording or self.transcript):
+            return
+        self.step = "reviewing"
+        self._begin_reply(review=True)
+        self.backend.action("review", {})
+
+    def _show_review(self, data):
+        self.step = "reviewed"
+        self._reply({"text": data["text"], "review": True})
+        for button in (self.record, self.web_reference, self.deep, self.review_button):
+            button.hide()
+        self.body.addWidget(self.theme.button("다른 상황 고르기", self._back,
+                                              tone="primary", name="another-lesson"))
+
+    def _open_source(self, card):
+        # 작은 대화창에 잘리지 않게 하단 탐색 버튼 위를 모두 쓴다.
+        self.source_card = card
+        self.content.hide()
+        self.source_view = QWidget()
+        self.page.layout().insertWidget(0, self.source_view, 1)
+        t, p = self.theme, self.p
+        layout = column(self.source_view, p(32), p(18))
+        layout.addStretch()
+        layout.addWidget(t.glyph("qr", 52), 0, CENTER)
+        for text, size, ink in ((card.domain, 26, TEAL), (card.title, 32, INK)):
+            if text:
+                label = t.label(text, size, ink, True, CENTER)
+                label.setAccessibleName(text)
+                label.setText(label.fontMetrics().elidedText(text, Qt.TextElideMode.ElideMiddle, p(650)))
+                layout.addWidget(label)
+        layout.addWidget(card.detail)
+        layout.addStretch()
+        layout.addWidget(t.button("QR코드 접기", self._close_source, tone="primary", name="close-source"))
+
+    def _close_source(self):
+        card = self.source_card
+        card.toggle.setChecked(False)
+        card.layout().addWidget(card.detail)
+        self.source_view.hide()
+        self.source_view.setParent(None)
+        self.source_view.deleteLater()
+        self.source_view = self.source_card = None
+        self.content.show()
 
     def _suggestion(self):
         t, p = self.theme, self.p
@@ -399,12 +489,14 @@ class Window(QWidget):
         self.feed.append(bubble, scroll)
         return bubble
 
-    def _begin_reply(self):
+    def _begin_reply(self, *, review=False):
         self.busy = True
         self._message("")
         search = self.web_reference and self.web_reference.isChecked()
         self.wait_text = "웹에서 찾아보고 있어요" if search else "답변을 준비하고 있어요"
-        if self.deep.isChecked():
+        if review:
+            self.wait_text = "한국어 리뷰를 준비하고 있어요"
+        elif self.deep.isChecked():
             self.wait_text = ("웹에서 찾아보고 있어요.\n" if search else "") + (
                 "고성능 모델이라 응답 속도가 느릴 수 있습니다"
             )
@@ -421,6 +513,8 @@ class Window(QWidget):
         self.wait_timer.stop()
         self.busy = False
         self.can_review = True
+        if self.review_button and self.sent_speech:
+            self.review_ready = True
         self._message("")
         bubble = self.pending or self._bubble("AI", "")
         self.pending = None
@@ -428,29 +522,34 @@ class Window(QWidget):
         self._decorate_reply(bubble, data)
 
     def _decorate_reply(self, bubble, data):
-        if data.get("cell"):
-            bubble.author.setText(f"AI  ·  {data['cell']} 칸")
-        elif data.get("sources"):
-            bubble.author.setText("AI  ·  웹 참고")
+        tags = ["한국어 리뷰" if data.get("review") else "AI"]
+        if data.get("mode") == "point":
+            tags.append("동그라미")
+        elif data.get("cell"):
+            tags.append(f"{data['cell']} 칸")
+        if data.get("sources"):
+            tags.append("웹 참고")
+        bubble.author.setText("  ·  ".join(tags))
         bubble.message.setText(data.get("text") or data.get("content", ""))
         if data.get("chart"):
             add_chart(self.theme, bubble.layout(), data["chart"], data.get("unit", ""))
         add_sources(self.theme, self.feed, data.get("sources", []))
 
     def _voice(self):
+        with_web = self.mode in ("chat", "learn")
         self.record = self.theme.button("눌러서 말하기", self._toggle, tone="primary",
                                         name="record", image="record", height=92,
-                                        width=250 if self.mode == "chat" else 0)
+                                        width=250 if with_web else 0)
         if self.mode == "reserve":
             self.body.addWidget(self.record)
             return
         line = row(gap=self.p(10))
         line.addWidget(self.record, 1)
-        if self.mode == "chat":
+        if with_web:
             self.web_reference = ReplyOption(self.theme, "web-reference", 174)
             self.web_reference.setFixedHeight(self.record.height())
             line.addWidget(self.web_reference)
-        self.deep = ReplyOption(self.theme, "deep", 200 if self.mode == "chat" else 222)
+        self.deep = ReplyOption(self.theme, "deep", 200 if with_web else 222)
         self.deep.setFixedHeight(self.record.height())
         line.addWidget(self.deep)
         self.body.addLayout(line)
@@ -477,7 +576,7 @@ class Window(QWidget):
             self._send(self.transcript)
 
     def _send(self, text, *, retry=False):
-        if self.busy or self.recording:
+        if self.busy or self.recording or self.step in ("reviewing", "reviewed"):
             return
         if self.mode == "assist" and not self.phone_visible:
             self._message("휴대전화가 화면에 보이면 다시 보내 주세요.", error=True)
@@ -491,6 +590,8 @@ class Window(QWidget):
             data["retry"] = True
         if self.web_reference:
             data["web_required"] = self.web_reference.isChecked()
+        if self.review_button:
+            self.sent_speech = True
         self._begin_reply()
         self.backend.action("send", data)
 
@@ -507,10 +608,16 @@ class Window(QWidget):
         for control in self.controls:
             control.setVisible(self.can_review and not self.transcript and not suggesting)
             control.setEnabled(not (self.busy or self.recording))
-        if not self.record:
+        if not self.record or self.step == "reviewed":
             return
         pending = bool(self.transcript)
+        if self.review_button:
+            self.review_button.setVisible(not pending)
+            self.review_button.setEnabled(self.review_ready and not (self.busy or self.recording))
         self.record.setEnabled(not suggesting and (not self.busy or self.recording))
+        if self.mode == "assist":
+            for card in self.feed.findChildren(SourceCard):
+                card.toggle.setEnabled(not (self.recording or self.busy))
         if self.web_reference:
             self.web_reference.setEnabled(not self.busy)
         if self.deep:
@@ -782,12 +889,18 @@ class Window(QWidget):
         self._shell("지원 이력 보기", record.get("date", ""))
         self.feed = Feed(self.theme)
         self.body.addWidget(self.feed, 1)
-        self._bubble(record["title"], record["summary"], scroll=False)
-        for message in record.get("messages", []):
+        messages = record.get("messages", [])
+        # 회화 리뷰가 요약으로도 저장되면 마지막 말풍선에서 한 번만 보여 줘요.
+        if (record.get("mode") == "learn" and messages and messages[-1].get("review")
+                and record["summary"] == messages[-1]["content"]):
+            self.feed.append(self.theme.label(record["title"], 30, INK, True), scroll=False)
+        else:
+            self._bubble(record["title"], record["summary"], scroll=False)
+        for message in messages:
             own = message["role"] == "user"
             other = "정우" if record.get("mode") == "remote" else "AI"
             bubble = self._bubble("나" if own else other, message["content"], own, scroll=False)
-            if not own and record.get("mode") == "chat":
+            if not own and record.get("mode") in ("chat", "assist", "learn"):
                 self._decorate_reply(bubble, message)
 
     def _message(self, text, error=False):
@@ -836,6 +949,8 @@ class Window(QWidget):
             self.busy = bool(data.get("busy"))
             if kind == "error":
                 self.recording = False
+                if self.step == "reviewing":
+                    self.step = "lesson"
                 if self.pending:
                     self.wait_timer.stop()
                     self.feed.discard(self.pending)
@@ -851,6 +966,8 @@ class Window(QWidget):
             else:
                 self.draft = self._bubble("이대로 보낼까요?", self.transcript, own=True)
             self._message("")
+        elif kind == "review" and self.step == "reviewing":
+            self._show_review(data)
         elif kind == "reply" and self.record and self.mode != "reserve":
             self._reply(data)
         elif kind == "note" and self.mode == "remote":

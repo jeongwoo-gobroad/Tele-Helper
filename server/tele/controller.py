@@ -7,8 +7,9 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtGui import QImage
 
 from .services import Services, ServiceError
+from .services import lesson
 from .store import Store
-from .vision import Camera, WIDTH, HEIGHT, annotated, cell_mark, grid_image
+from .vision import Camera, WIDTH, HEIGHT, annotated, guidance_images, guidance_mark
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ class Controller(QObject):
     def __init__(self, db_path, services=None):
         super().__init__()
         self.services = services or Services()
+        self.assist_search = self.services.env.get("TELE_OFFLINE") != "1"
         self.db = Store(db_path, default_voice=self.services.env.get("TELE_VOICE"))
         self.mock_camera = self.services.env.get("TELE_MOCK_CAMERA", "1") == "1"
         self.mock = self.mock_camera or self.services.mock
@@ -48,6 +50,8 @@ class Controller(QObject):
         self.generation = 0
         self.messages = []
         self.lesson = {}
+        self.lesson_state = "ready"
+        self.lesson_deep = False
         self.retries = 0
         self.suggested_deep = False
         self.camera = self.remote = None
@@ -101,12 +105,25 @@ class Controller(QObject):
     def _result(self, generation, event, data):
         if generation != self.generation or not self.mode:
             return
+        if self.mode == "learn":
+            if event == "review":
+                if self.lesson_state != "reviewing":
+                    return
+                self.lesson_state = "finished"
+                self.messages.append({"role": "assistant", "content": data["text"], "review": True})
+                self._speak(data["text"])
+            elif event in ("reply", "transcript", "error"):
+                self.lesson_state = "ready"
         if event == "reply":
             if self.camera:
-                self.camera.mark = cell_mark(data.get("cell"), data.pop("grid"), data.pop("bounds"))
+                self.camera.mark = guidance_mark(data, data.pop("grid"), data.pop("bounds"))
             message = {"role": "assistant", "content": data["text"]}
-            if self.mode == "chat":
-                for key in ("chart", "unit", "sources"):
+            if self.mode == "learn" and data.get("sources"):
+                message["sources"] = data["sources"]
+            if self.mode in ("chat", "assist"):
+                fields = (("mode", "cell", "vertex", "color", "opacity", "sources")
+                          if self.mode == "assist" else ("chart", "unit", "sources"))
+                for key in fields:
                     if data.get(key):
                         message[key] = data[key]
             self.messages.append(message)
@@ -153,7 +170,14 @@ class Controller(QObject):
                 self.db.save(mode, "정우와 연결", "저장된 대화나 메모가 없어요.", [])
                 self.saved.emit()
             return
+        if mode == "learn" and len(messages) == 1 and messages[0].get("practice"):
+            return
         title = messages[0]["content"][:26]
+        if mode == "learn" and messages[-1].get("review"):
+            # 끝낸 회화에는 한국어 리뷰가 있어 요약을 다시 요청하지 않아요.
+            self.db.save(mode, title, messages[-1]["content"], messages)
+            self.saved.emit()
+            return
         fallback = "대화 내용을 아래에 남겼어요. 요약이 준비되지 않았어요."
         if mode == "remote" and self.services.mock:
             self.db.save(mode, "정우의 메모", messages[-1]["content"][:180], messages)
@@ -165,6 +189,8 @@ class Controller(QObject):
         def summarize():
             try:
                 result = self.services.summary(mode, messages)
+                if mode == "learn":
+                    result["title"] = title
                 self.db.summarize(key, **result)
                 self.saved.emit()
             except Exception as exc:
@@ -204,6 +230,8 @@ class Controller(QObject):
         # 저장에 실패해도 이전 대화가 새 요청에 섞이지 않게 먼저 분리해요.
         mode, messages = self.mode, self.messages
         self.mode, self.messages, self.lesson = "", [], {}
+        self.lesson_state = "ready"
+        self.lesson_deep = False
         self.timer.stop()
         if self.remote:
             self.remote.close()
@@ -221,8 +249,13 @@ class Controller(QObject):
         if mode not in ("chat", "assist", "learn") or not text:
             return
         options = dict(self.lesson, deep=deep)
-        if mode == "chat":
+        if mode in ("chat", "learn"):
             options["web_required"] = web_required
+        if mode == "learn":
+            if not self.lesson or self.lesson_state != "ready":
+                return
+            self.lesson_state = "asking"
+            self.lesson_deep = deep
         view = None
         if self.camera:
             view = self.camera.snapshot()
@@ -233,7 +266,10 @@ class Controller(QObject):
         if not repeated:
             self.suggested_deep = False
         self.services.stop_speaking()
-        self.messages.append({"role": "user", "content": text})
+        message = {"role": "user", "content": text}
+        if mode == "learn" and not self.messages:
+            message["practice"] = self.lesson["practice"]
+        self.messages.append(message)
         history = self.messages.copy()
         self.changed.emit("status", {"text": "답변을 준비하고 있어요…", "busy": True})
         generation = self.generation
@@ -247,7 +283,7 @@ class Controller(QObject):
             if generation != self.generation:
                 return
             if view is not None:
-                options["image"], options["grid"] = grid_image(view.phone)
+                options.update(guidance_images(view.phone, view.original))
             answer = self.services.ask(mode, history, on_text=progress, **options)
             if view is not None:
                 answer["grid"] = options["grid"]
@@ -255,6 +291,38 @@ class Controller(QObject):
             return answer
 
         self._run("reply", generate)
+
+    def _start_lesson(self, data):
+        if self.lesson:
+            return
+        options = {key: data.get(key) for key in ("language", "level", "situation")}
+        options["practice"] = data.get("practice", "study")
+        lesson.validate(**options)
+        self.lesson = options
+        kind = "실제 회화" if options["practice"] == "conversation" else "학습"
+        title = f"{options['language']} {kind} · {options['situation']} · {options['level']}"
+        self._ask(title, web_required=data.get("web_required") is True, deep=data.get("deep") is True)
+
+    def _review(self):
+        if self.lesson.get("practice") != "conversation" or self.lesson_state != "ready":
+            return
+        # 첫 요청은 상황을 고를 때 자동으로 보낸 문구예요.
+        if not any(item["role"] == "user" and reply["role"] == "assistant"
+                   for item, reply in zip(self.messages[1:], self.messages[2:])):
+            raise ServiceError("먼저 한 번 말씀하시고 답변을 들어 보세요.")
+        self.services.stop_speaking()
+        generation = self.generation
+        history = self.messages.copy()
+        options = {key: self.lesson[key] for key in ("language", "level", "situation")}
+        options["deep"] = self.lesson_deep
+        self.lesson_state = "reviewing"
+        self.changed.emit("status", {"text": "한국어로 회화를 돌아보고 있어요…", "busy": True})
+
+        def review():
+            if generation == self.generation:
+                return self.services.review(history, **options)
+
+        self._run("review", review)
 
     def _book(self, data):
         start = datetime.fromisoformat(data["slot"])
@@ -292,12 +360,16 @@ class Controller(QObject):
                 self._enter(data["mode"])
             elif name == "leave":
                 self._leave()
-            elif name == "learn":
-                self.lesson = data.copy()
-                deep = self.lesson.pop("deep", False) is True
-                self._ask(data["situation"] + " 연습을 시작해 주세요.", deep=deep)
+            elif name == "learn" and self.mode == "learn":
+                self._start_lesson(data)
+            elif name == "review" and self.mode == "learn":
+                self._review()
             elif name == "record":
+                if self.mode == "learn" and (not self.lesson or self.lesson_state != "ready"):
+                    return
                 self.services.start_recording()
+                if self.mode == "learn":
+                    self.lesson_state = "recording"
                 self.changed.emit(
                     "status",
                     {
@@ -306,9 +378,15 @@ class Controller(QObject):
                     },
                 )
             elif name == "stop":
+                if self.mode == "learn":
+                    if self.lesson_state != "recording":
+                        return
+                    self.lesson_state = "ready"
                 wav = self.services.stop_recording()
                 lang = self.lesson.get("language", "ko")
                 mode = self.mode
+                if mode == "learn":
+                    self.lesson_state = "transcribing"
 
                 def transcribe():
                     text = self.services.transcribe(wav, lang, scenario=mode)

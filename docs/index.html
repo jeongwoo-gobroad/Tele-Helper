@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tele-Helper 1.1.0 · 부모님과 함께 보는 휴대폰 화면</title>
-  <meta name="description" content="Tele-Helper 1.1.0의 부모님 앱과 웹 도우미를 12개 예시 화면으로 둘러보세요. 가족 통화, AI의 깊은 사고, 웹 가격 비교, 지원 예약과 Astra 3D 설계를 소개합니다.">
+  <meta name="description" content="Tele-Helper 1.1.0의 부모님 앱과 웹 도우미를 둘러보세요. AI가 휴대폰 화면에서 누를 곳을 찾고 확신이 낮을 때만 웹으로 다시 확인해요. 영어·일본어 회화와 한국어 리뷰도 살펴보세요.">
   <meta name="theme-color" content="#f4f7fb">
   <meta property="og:title" content="Tele-Helper 1.1.0 · 부모님과 함께 보는 휴대폰 화면">
-  <meta property="og:description" content="가족과 통화하며 누를 곳을 표시하고, 어려운 질문에는 AI의 ‘깊은 사고’를 켜 보세요.">
+  <meta property="og:description" content="가족이나 AI와 함께 휴대폰에서 누를 곳을 찾아보세요. 영어·일본어로 대화를 연습하고 한국어로 복습할 수도 있어요.">
   <meta property="og:image" content="https://jeongwoo-gobroad.github.io/Tele-Helper/assets/astra.png">
   <meta property="og:image:alt" content="앞에 세로형 터치스크린이 있고 뒤에 휴대폰이 놓이는 Tele-Advisor Astra의 3D 설계">
   <meta property="og:url" content="https://jeongwoo-gobroad.github.io/Tele-Helper/">
   <meta property="og:type" content="website">
   <link rel="canonical" href="https://jeongwoo-gobroad.github.io/Tele-Helper/">
   <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
-  <link rel="stylesheet" href="./assets/guide.css?v=1.1.0">
-  <script src="./assets/guide.js?v=1.1.0" defer></script>
+  <link rel="stylesheet" href="./assets/guide.css?v=1.1.0&amp;rev=3">
+  <script src="./assets/guide.js?v=1.1.0&amp;rev=4" defer></script>
   <script src="./assets/cad.js" type="module"></script>
 </head>
 <body id="top">
@@ -61,7 +61,7 @@
         <h1><span data-en="Show your family">멀리 있어도</span><br><strong data-en="where to tap">같은 화면을 봐요</strong></h1>
       </div>
       <div class="lead">
-        <p data-en="Place the phone in the rear dock. Family can mark where to tap as you talk. You tap the phone yourself. For a tricky question, try Deep thinking with AI.">뒤쪽 거치대에 휴대폰을 놓으면 가족이 통화하며 앞쪽 화면에 누를 곳을 표시해요. 부모님은 휴대폰을 직접 눌러요. 어려운 문제는 AI의 ‘깊은 사고’를 켜고 물어보세요.</p>
+        <p data-en="Place the phone in the rear dock. Family can mark where to tap as you talk. AI can also find the button on your screen. It checks the web only when its confidence is low. You tap the phone yourself.">뒤쪽 거치대에 휴대폰을 놓으면 가족이 통화하며 누를 곳을 표시해요. AI에게 물어보면 화면에서 버튼을 찾고, 확신이 낮을 때만 웹으로 다시 확인해요. 부모님은 안내를 보고 휴대폰을 직접 눌러요.</p>
         <div class="actions">
           <a class="button" href="#tour"><svg aria-hidden="true"><use href="#menu"/></svg><span data-en="Explore the app">화면 둘러보기</span></a>
           <a class="button secondary" href="https://tele-helper.xoild.chatgpt.site/"><svg aria-hidden="true"><use href="#desktop"/></svg><span data-en="Open helper">웹 도우미 열기</span></a>
@@ -84,9 +84,15 @@
       </figure>
     </header>
     <section id="tour" aria-labelledby="tour-title">
-      <span class="eyebrow" data-en="Interactive preview · 12 screens">화면 미리보기 · 총 12장</span>
-      <h2 id="tour-title" data-en="Explore both sides of a support call">부모님과 가족이 보는 화면</h2>
-      <p class="annotation" data-en="These Korean screens use sample data. The tour cannot start calls, send mail, make purchases, connect to a device or turn it off.">예시 데이터로 만든 화면입니다. 여기서는 통화, 메일 발송, 구매, 원격 연결, 기기 종료가 실행되지 않아요.</p>
+      <span class="eyebrow" data-en="Interactive tour · 12 stops">기능 둘러보기 · 12개 항목</span>
+      <h2 id="tour-title" data-en="Explore the parent app and web helper">부모님과 가족이 보는 화면</h2>
+      <p class="annotation">
+        <span data-en="Phone help, language lessons, conversation and feedback show real AI replies to test inputs on the Pi. Other previews use sample data. This tour cannot start calls, send mail, make purchases, connect to a device or turn it off.">AI 지원과 외국어 학습·회화·리뷰는 기기에서 시험용 질문에 받은 실제 AI 답변이에요. 그 밖의 화면은 예시 데이터로 보여 드려요. 둘러보기에서는 통화, 메일 발송, 구매, 원격 연결, 기기 종료가 실행되지 않아요.</span>
+      </p>
+      <div class="tour-shortcuts">
+        <button type="button" id="tour-start-help" hidden data-preview="assist" aria-controls="tour-example" data-en="AI help for apps and settings">앱·운영체제 지원 예시 보기</button>
+        <button type="button" hidden data-preview="learn" aria-controls="tour-example" data-en="Language practice and review">외국어 학습과 리뷰 보기</button>
+      </div>
       <noscript>
         <p><a href="#app">부모님 앱 안내</a> · <a href="./assets/tour/helper.png">웹 도우미 예시</a> · <a href="./assets/tour/ssh.png">SSH 예시</a></p>
       </noscript>
@@ -103,6 +109,16 @@
           <div id="tour-index" role="group" aria-label="예시 화면 선택" data-label-en="Select a screen"></div>
           <div id="tour-example">
             <div class="tour-art">
+              <div id="assist-picker" class="example-picker" hidden role="group" aria-label="AI 지원 예시 선택" data-label-en="Choose an AI phone help example">
+                <button type="button" data-screen="assist" aria-controls="tour-image assist-credit" aria-pressed="true" data-en="App">앱 화면</button>
+                <button type="button" data-screen="assist-os" aria-controls="tour-image assist-credit" aria-pressed="false" data-en="Phone OS">운영체제 화면</button>
+              </div>
+              <div id="learn-picker" class="example-picker" hidden role="group" aria-label="외국어 학습 예시 선택" data-label-en="Choose a language practice example">
+                <button type="button" data-screen="learn" aria-controls="tour-image tour-steps" aria-pressed="true" data-en="Setup">학습 설정</button>
+                <button type="button" data-screen="learn-study" aria-controls="tour-image tour-steps" aria-pressed="false" data-en="Study">학습</button>
+                <button type="button" data-screen="learn-conversation" aria-controls="tour-image tour-steps" aria-pressed="false" data-en="Conversation">실제 회화</button>
+                <button type="button" data-screen="learn-review" aria-controls="tour-image tour-steps" aria-pressed="false" data-en="Review in Korean">한국어 리뷰</button>
+              </div>
               <div class="tour-frame">
                 <img id="tour-image" alt="">
                 <div id="tour-tiles" role="group" aria-label="홈 메뉴에서 선택" data-label-en="Choose a home menu item"></div>
@@ -117,6 +133,11 @@
                 <span class="eyebrow" id="tour-name"></span>
                 <h3 id="tour-heading"></h3>
                 <ol id="tour-steps"></ol>
+                <div id="assist-credit" hidden>
+                  <p class="annotation" data-en="This capture shows the Korean Qt app and an actual AI reply. A published screenshot served as the test camera input. The test used web search at every step. The app now checks the web only when confidence is low.">공개된 화면 이미지를 카메라 입력으로 사용해 실제 Qt 앱과 AI 답변을 캡처했습니다. 이 시험에서는 단계마다 검색했고, 현재 앱은 확신도가 낮을 때만 웹으로 다시 확인합니다.</p>
+                  <p class="annotation"><a id="assist-original"></a> <span id="assist-owner"></span></p>
+                  <p class="annotation"><a href="https://github.com/jeongwoo-gobroad/Tele-Helper/tree/main/docs/benchmarks" data-en="See results for 133 screens, 104 edge cases and 102 spoken requests">공개 화면 133개, 예외 104건, 말투별 질문 102건의 검증 기록</a></p>
+                </div>
               </div>
               <button type="button" id="tour-related"><span></span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
             </div>
@@ -156,9 +177,9 @@
         </article>
         <article>
           <svg aria-hidden="true"><use href="#search"/></svg>
-          <h3 data-en="Ask for web sources">‘웹 참고’로 출처 확인하기</h3>
-          <p data-en="In AI chat, check ‘웹 참고’ (Use the web) to require a search and sources. Expand a source’s QR code to open it on your phone. If the search fails or finds no sources, the app tells you.">‘AI와 대화하기’에서 ‘웹 참고’에 체크하면 꼭 웹을 검색해요. 출처의 QR 코드를 펼쳐 휴대폰으로 원문을 열어 보세요. 검색하지 못했거나 출처가 없으면 이유를 알려 줘요.</p>
-          <p class="annotation" data-en="The choice lasts for this chat. Leave it unchecked to let AI decide when to search.">이 설정은 현재 대화에서만 유지돼요. 체크하지 않으면 AI가 필요할 때 검색해요.</p>
+          <h3 data-en="A second look when AI is unsure">확신이 낮을 때만 웹으로 다시 확인</h3>
+          <p data-en="For each question or progress update, the app first gets an answer and a confidence estimate from AI without a web search. Only when confidence falls below the cutoff does AI search the web and reconsider the answer. A successful search adds QR codes for the sources.">‘AI한테 지원받기’에서 질문이나 진행 상황을 보내면 기기는 먼저 웹 검색 없이 AI의 답과 확신도를 받아요. 확신도가 기준보다 낮을 때만 AI가 웹을 검색해 답을 다시 검토해요. 검색에 성공하면 출처별 QR 코드도 볼 수 있어요.</p>
+          <p class="annotation" data-en="Phone help uses GPT-6 Luna with medium reasoning by default. Offline practice skips web search.">AI 지원의 기본 모델은 GPT-6 Luna이고 추론 강도는 중간(medium)이에요. 오프라인 연습에서는 검색하지 않아요.</p>
         </article>
       </div>
     </section>
@@ -204,15 +225,24 @@
         <div class="feature">
           <svg aria-hidden="true"><use href="#focus"/></svg>
           <div>
-            <h3 data-en="Get step-by-step guidance">AI와 한 단계씩 따라 하기</h3>
-            <p data-en="AI points to the next tap. Text streams into the same bubble as it arrives, then the app reads the completed instruction aloud. Tell it ‘Done’, ‘It didn’t work’ or ‘I’m not sure’.">AI가 휴대폰 화면에서 누를 칸을 표시해요. 답변은 도착하는 대로 같은 말풍선에 나타나고, 안내가 완성되면 소리 내어 읽어 줘요. ‘했어요’, ‘잘 안돼요’, ‘모르겠어요’로 알려 주세요.</p>
+            <h3 data-en="One screen, two views">원본과 격자 사진으로 누를 곳 찾기</h3>
+            <p data-en="At each step, the device sends AI two versions of the same phone image. AI reads text and icons in the original and locates the button on the grid copy. The app displays the instruction in a bubble and reads it aloud.">기기는 매 단계에서 휴대폰 화면을 한 번 찍어 AI에 사진 두 장을 보내요. AI는 원본에서 글자와 아이콘을 읽고, 격자를 씌운 사진에서 누를 곳을 찾아요. 기기는 안내를 말풍선에 보여 주고 소리 내어 읽어 줘요.</p>
+            <p data-en="AI can place a translucent circle at a grid intersection or highlight a cell with a translucent box. It also chooses the marker’s colour and opacity to suit the screen.">AI가 격자 선이 만나는 곳에 반투명 원을 그리거나 한 칸에 반투명 상자를 표시해요. 화면에 맞춰 표시의 색상과 불투명도도 직접 골라요.</p>
+            <p data-en="You can say “The screen hurts my eyes at night” even if you don’t know the setting’s name. When you ask “Where’s that?”, AI checks your earlier words. If it’s unclear, it can ask a follow-up.">설정 이름을 몰라도 “밤에 화면이 너무 눈부셔요”라고 말해 보세요. 이어서 “그건 어디 있어요?”라고 물으면 앞서 한 말을 참고해요. 뜻이 여러 가지일 때는 AI가 다시 물어볼 수 있어요.</p>
+          </div>
+        </div>
+        <div class="feature">
+          <svg aria-hidden="true"><use href="#book"/></svg>
+          <div>
+            <h3 data-en="Open help articles on your phone">도움 자료를 휴대폰으로 읽기</h3>
+            <p data-en="When a web check finds sources, tap ‘QR코드 표시하기’ below the answer to see a large QR code. Scan it with your phone’s camera to open the article. Tap ‘QR코드 접기’ to return to the same step.">AI가 웹에서 도움 자료를 찾았을 때는 답변 아래 ‘QR코드 표시하기’를 눌러 보세요. 휴대폰 카메라로 큰 코드를 비추면 원문을 읽을 수 있어요. ‘QR코드 접기’를 누르면 보던 단계로 돌아와요.</p>
           </div>
         </div>
         <div class="feature">
           <svg aria-hidden="true"><use href="#mic"/></svg>
           <div>
-            <h3 data-en="Talk and practise">대화와 외국어 연습</h3>
-            <p data-en="Compare numbers in a bar chart or practise English or Japanese at three levels in eight situations, from ordering food to asking for directions. A flag and language label stay visible as you talk.">대화 중에는 수치를 막대그래프로 비교해요. 회화 연습은 영어와 일본어 중 하나를 고르고, 세 가지 난이도와 식당 주문·길 찾기 등 여덟 가지 상황을 선택해요. 연습하는 동안 국기와 언어 이름이 함께 보여요.</p>
+            <h3 data-en="Ask a question in AI chat">궁금한 것은 AI와 대화하기</h3>
+            <p data-en="In AI chat, check ‘웹 참고’ (Use the web) to require a search. Otherwise, AI searches as needed. It always searches for price comparisons. Text streams into the same bubble as it arrives.">‘AI와 대화하기’에서 ‘웹 참고’를 켜면 꼭 웹을 검색해요. 끄면 필요할 때만 검색하고, 상품 가격을 비교할 때는 항상 검색해요. 답변은 도착하는 대로 같은 말풍선에 나타나요.</p>
           </div>
         </div>
       </div>
@@ -220,6 +250,38 @@
         <a href="./assets/home.png"><img id="qt-home" src="./assets/home.png" width="720" height="1280" alt="지원 요청, 예약, AI 대화와 이력 메뉴가 있는 Tele-Helper 한국어 홈 화면" data-alt-en="Korean Tele-Helper home screen showing family support, reservations, AI and history"></a>
         <figcaption data-en="Korean Qt app preview · 720 × 1280">Qt 앱 홈 화면 미리보기 · 720 × 1280</figcaption>
       </figure>
+    </section>
+    <section id="practice" aria-labelledby="practice-title">
+      <span class="eyebrow" data-en="English and Japanese">영어와 일본어</span>
+      <h2 id="practice-title" data-en="Practise a conversation and review it in Korean">외국어로 대화하고 한국어로 복습해요</h2>
+      <p data-en="In Study, read the Korean meaning below each phrase. In Conversation, AI speaks only English or Japanese, whichever you choose. Pick one of three levels and eight everyday situations.">‘학습’에서는 예문 바로 아래에 한국어 뜻이 나와요. ‘실제 회화’에서 AI는 선택한 영어 또는 일본어로만 말해요. 난이도는 초급·하·중 세 단계, 상황은 여덟 가지예요.</p>
+      <div class="steps">
+        <article>
+          <svg aria-hidden="true"><use href="#book"/></svg>
+          <h3 data-en="Study · Ask for directions">학습 · 일본어로 길 묻기</h3>
+          <p><span lang="ja">駅はどこですか。</span><br><span data-en="This means “Where is the station?” Check the Korean explanation, ask in Japanese and listen to the reply.">“역은 어디예요?”라는 뜻이에요. 한국어로 뜻을 확인하고 일본어로 물어보세요.</span></p>
+          <button type="button" hidden data-preview="learn-study" aria-controls="tour-example" data-en="See Japanese study">일본어 학습 보기</button>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#speech"/></svg>
+          <h3 data-en="Conversation · Check in at a hotel">실제 회화 · 영어로 호텔 체크인하기</h3>
+          <p data-en="Tell the AI receptionist “Hello, I have a reservation.” It asks how many key cards you need.">호텔 직원 역할을 맡은 AI에게 “Hello, I have a reservation.”이라고 말해 보세요. 객실 키 카드를 몇 장 드릴지 영어로 물어봐요.</p>
+          <button type="button" hidden data-preview="learn-conversation" aria-controls="tour-example" data-en="See the English conversation">영어 회화 보기</button>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#note"/></svg>
+          <h3 data-en="Review · Try another expression">한국어 리뷰 · 표현 다듬기</h3>
+          <p data-en="Read the feedback in Korean. Try “Could I have two key cards, please?” and check the translation below.">회화를 끝내면 잘 전달한 부분을 한국어로 짚어 줘요. “Could I have two key cards, please?”처럼 다음에 쓸 표현과 뜻도 알려 줘요.</p>
+          <button type="button" hidden data-preview="learn-review" aria-controls="tour-example" data-en="See the Korean review">한국어 리뷰 보기</button>
+        </article>
+      </div>
+      <div class="feature">
+        <svg aria-hidden="true"><use href="#search"/></svg>
+        <div>
+          <h3 data-en="Look things up when you choose">필요할 때 ‘웹 참고’ 켜기</h3>
+          <p data-en="In either mode, turn on ‘웹 참고’ (Use the web) to look up natural expressions and background information. Leave it off to practise without a search. You can change it before choosing a situation or for each question. Scan the QR code below a reply to read the source.">학습과 실제 회화에서 ‘웹 참고’를 켜면 자연스러운 표현이나 배경지식을 웹에서 찾아봐요. 끄면 검색 없이 연습해요. 상황을 고르기 전이나 대화 중에 질문할 때마다 바꿀 수 있어요. 출처가 나오면 답변 아래 QR 코드로 원문을 읽을 수 있어요.</p>
+        </div>
+      </div>
     </section>
     <section id="device">
       <span class="eyebrow">Tele-Advisor Astra</span>

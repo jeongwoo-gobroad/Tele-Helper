@@ -33,7 +33,28 @@
 3. 확대 전 네 모서리와 화면 가장자리의 작은 글씨를 확인합니다. 실물 폰의 카메라 돌출부, 반사, 주변 조명, 자동 초점에 따라 보이는 영역이 달라집니다.
 4. 중앙과 네 모서리를 한 곳씩 가리켜 PC에 표시한 곳과 기기에 보이는 곳이 일치하는지 확인합니다. 손이 화면을 가릴 때, 휴대폰을 꺼낼 때, 연결을 끝낼 때도 확인합니다.
 
-[영상 처리 코드](../server/tele/vision.py)는 휴대전화 경계 상자 안을 잘라 비율을 유지하며 세로 480 × 960 영상에 넣고 바깥 여백을 단색으로 채웁니다. 경계 안에 알림이나 손가락이 보일 수 있으며 탐지 오류도 가능합니다. AI 안내와 헬퍼 웹의 자동 격자는 여백을 제외한 검출 영역에서 경계선 밀도에 따라 가로 2·4·8칸을 선택합니다. 세로는 각 칸의 높이가 너비에 가장 가까운 개수로 맞춥니다. AI에는 이 영역만 전송하고, 표시 위치는 다시 480 × 960 영상 좌표로 바꿉니다. [격자 계산과 시험](services.md) 모의 입력은 기준 휴대전화와 촬영 영역을 약 6 px/mm로 그립니다. 실제와 같은 YOLO 검출을 먼저 시도하고, 모의 입력에서만 가중치가 없거나 미검출이면 설계 경계를 사용합니다. COCO 휴대전화 점수 0.25 이상인 중앙 세로 물체를 찾습니다. 긴 변 640픽셀에서 실패하면 224픽셀로 축소한 뒤 여백을 채워 재검사합니다. 검출된 상자 위치를 이전 위치와 평활화하며, 실제 입력에서 찾지 못하면 공유 영상을 비웁니다. 모의 입력으로 실물 검출 성능을 판단할 수 없습니다.
+## 카메라 화면과 AI에 보내는 사진
+
+[영상 처리 코드](../server/tele/vision.py)는 휴대전화 경계 상자 안을 자른 뒤 비율을 유지하며 세로 480 × 960 영상에 넣고 바깥 여백을 단색으로 채웁니다. AI 안내와 헬퍼 웹의 자동 격자는 여백을 제외한 검출 영역에서 경계선 밀도에 따라 가로 2·4·8칸을 선택합니다. 세로 칸 수는 각 칸의 높이가 너비에 가장 가까워지도록 정합니다.
+
+온라인 AI 지원에서는 질문이나 진행 상황을 보낼 때마다 같은 프레임의 같은 영역으로 JPEG 두 장을 만듭니다. 두 사진 모두 바깥 여백을 제외합니다.
+
+| 사진 | 영상 처리 | 쓰임 |
+|---|---|---|
+| 원본 영역 `image` | 카메라에서 검출한 영역을 원래 해상도로 잘라냅니다. | 글씨와 아이콘을 읽습니다. |
+| 격자 사진 `overlay` | 미리보기의 휴대전화 영역에 격자와 칸 이름을 그립니다. | 누를 곳을 가리킬 칸이나 격자 교차점을 고릅니다. |
+
+기기는 전송 당시의 휴대전화 경계와 격자 크기를 이용해 [AI가 지정한 위치](services.md#ai-지원의-위치-표시)를 480 × 960 영상 좌표로 바꿉니다. `cell`이면 해당 칸을 반투명하게 채우고 테두리를 그립니다. `point`이면 고른 칸의 한 모서리를 중심으로 반투명 원을 그립니다. 4열 8행 격자에서 B3의 오른쪽 아래와 C4의 왼쪽 위는 같은 교차점입니다.
+
+원의 반지름은 영상에서 칸의 짧은 변 길이를 3으로 나눠 14~42픽셀 범위로 제한하고 반올림합니다. 사각형과 원 모두 안쪽은 `opacity` 값만큼 색을 섞고, 가장자리는 흰색 바깥 선과 선택한 색의 안쪽 선을 겹쳐 그립니다. 이 설정은 가족 통화에서 헬퍼가 직접 그리는 표시에 적용되지 않습니다.
+
+`none`이거나 [해당 단계의 웹 검색과 HTTPS 출처 확인](services.md#휴대전화-지원의-조건부-검색)에 실패하면 위치를 표시하지 않습니다. 기다리는 중에 휴대전화를 옮기거나 화면이 바뀌면 안내와 실제 위치가 달라질 수 있습니다. 누르기 전에 이름과 모양을 다시 확인하세요.
+
+알림이나 손가락이 검출 영역 안에 들어올 수 있고 경계를 잘못 잡을 수도 있습니다. **질문이나 진행 상황을 보내기 전에 비밀번호, 인증번호, 결제 정보와 사적인 알림을 가리세요.** 카메라가 개인정보를 자동으로 가려 주지 않습니다.
+
+## 휴대전화 검출
+
+모의 입력은 기준 휴대전화와 촬영 영역을 약 6 px/mm로 그립니다. 실제와 같은 YOLO 검출을 먼저 시도하고, 모의 입력에서만 가중치가 없거나 미검출이면 설계 경계를 사용합니다. COCO 휴대전화 점수 0.25 이상인 중앙 세로 물체를 찾습니다. 긴 변 640픽셀에서 실패하면 224픽셀로 축소한 뒤 여백을 채워 재검사합니다. 검출된 상자 위치를 이전 위치와 평활화하며, 실제 입력에서 찾지 못하면 공유 영상을 비웁니다. 모의 입력으로 실물 검출 성능을 판단할 수 없습니다. [격자 계산과 시험](services.md#화면-비율과-밀도에-맞춘-격자)
 
 ## 검증 및 자료 출처
 
@@ -48,3 +69,7 @@
 Put the phone in the rear dock facing the camera on the back of the front display. Reach in from the side to tap the phone. The Astra design assumes a portrait 7-inch Touch Display 2 and a standard Camera Module 3. The 83 × 168 × 12 mm reference phone sits about 163.57 mm from the lens. The nominal field is 122.31 × 212.45 mm.
 
 Check all four corners with a non-sensitive test screen. Configure the OS display orientation separately from `TELE_ROTATION` (90° by default, 270° for an inverted mount). Verify text focus, screen reflections, finger occlusion, phone removal and pointer alignment on real hardware. The supplied CAD checks and mock camera cannot establish real-world detection accuracy or mechanical safety.
+
+Each online AI guidance request uses two JPEGs from one frame. The Pi sends the detected phone area at its original resolution and a gridded copy from the preview, both without the outer margins. Cover private details before sending a question or reporting progress. The detector can include surrounding objects and cannot redact notifications.
+
+A low-confidence answer triggers one web check with the same images. That check must return a valid HTTPS source. The Pi uses the phone bounds at the time of the request to highlight a whole cell or to center a circle on one of its four corners. It leaves the preview unmarked when the model selects `none` or the search check fails. If the phone or screen has moved, check the control before tapping.

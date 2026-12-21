@@ -10,12 +10,16 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import cv2
 import numpy as np
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtCore import QSize, Qt
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QAbstractButton, QApplication
 
 from tele.controller import Controller
+from tele.guidance import COLORS
 from tele.remote import parse_command
 from tele.services import ServiceError, Services
 from tele.store import DEFAULTS, Store
+from tele.ui import Window
 from tele.vision import (
     MODEL,
     Detector,
@@ -25,12 +29,28 @@ from tele.vision import (
     cell_mark,
     crop,
     grid_image,
+    guidance_images,
+    guidance_mark,
     mock_camera,
     phone_view,
 )
 
 
 class VisionTests(unittest.TestCase):
+    def test_two_views_keep_native_crop_without_background(self):
+        frame = np.zeros((1230, 706, 3), np.uint8)
+        frame[15:1215, 53:653] = (62, 140, 241)
+        view = phone_view(frame, (53, 15, 653, 1215))
+        frame[:] = 0
+        pair = guidance_images(view.phone, view.original)
+        original, grid = (cv2.imdecode(np.frombuffer(pair[k], np.uint8), cv2.IMREAD_COLOR)
+                          for k in ("image", "overlay"))
+        self.assertEqual(original.shape, (1200, 600, 3))
+        self.assertLessEqual(np.abs(original.astype(int) - [62, 140, 241]).max(), 3)
+        self.assertEqual(grid.shape, view.phone.shape)
+        self.assertGreater(np.std(grid[:, :, 0]), 1)
+        self.assertEqual(pair["grid"], (2, 4))
+
     def test_padding_and_geometry(self):
         frame, box = mock_camera()
         image = crop(frame, box)
@@ -69,6 +89,7 @@ class VisionTests(unittest.TestCase):
         self.assertTrue(np.any(marked))
         self.assertFalse(np.any(raw))
         self.assertEqual(parse_command(json.dumps(mark)), mark)
+        self.assertEqual(parse_command(json.dumps(dict(mark, color="other", opacity=18))), mark)
         for msg in (
             "[]",
             "{}",
@@ -83,6 +104,28 @@ class VisionTests(unittest.TestCase):
             len(parse_command(json.dumps({"type": "note", "text": "a" * 200}))["text"]),
             140,
         )
+
+    def test_point_uses_actual_intersection_and_box_uses_the_same_crop(self):
+        frame = np.full((HEIGHT, WIDTH, 3), 80, np.uint8)
+        bounds = (30, 60, 420, 840)
+        for vertex, x, y in [("tl", 135, 270), ("tr", 240, 270), ("bl", 135, 375), ("br", 240, 375)]:
+            data = dict(mode="point", cell="B3", vertex=vertex, opacity=45, color="blue")
+            point = guidance_mark(data, (4, 8), bounds)
+            self.assertAlmostEqual(point["x"] * WIDTH, x)
+            self.assertAlmostEqual(point["y"] * HEIGHT, y)
+            self.assertEqual(point["radius"], 35)
+            output = annotated(frame, point)
+            np.testing.assert_allclose(output[y, x], 80 * .55 + np.array(COLORS["blue"]) * .45, atol=1)
+            np.testing.assert_array_equal(output[0, 0], frame[0, 0])
+        for color in COLORS:
+            for opacity in (30, 45, 60, 75):
+                data = dict(mode="cell", cell="B3", vertex="", opacity=opacity, color=color)
+                box = guidance_mark(data, (4, 8), bounds)
+                output = annotated(frame, box)
+                alpha = opacity / 100
+                np.testing.assert_allclose(output[320, 185], 80 * (1 - alpha) + np.array(COLORS[color]) * alpha, atol=1)
+        self.assertIsNone(guidance_mark(dict(mode="none", cell=""), (4, 8), bounds))
+        self.assertTrue(np.all(frame == 80))
 
     def test_grid_uses_phone_without_letterbox(self):
         for w, h, blank_rows, dense_rows in ((540, 960, 4, 14), (432, 960, 5, 18), (380, 960, 5, 20)):
@@ -143,10 +186,12 @@ class DeviceTests(unittest.TestCase):
         self.wait(lambda: any(k == "transcript" for k, _ in self.events))
         c.action("send", self.events[-1][1])
         self.wait(lambda: c.camera.mark is not None and self.api.last_spoken)
-        self.assertEqual(c.camera.mark, cell_mark("D3", (4, 8), c.camera.view.bounds))
+        box = cell_mark("D3", (4, 8), c.camera.view.bounds)
+        self.assertEqual(c.camera.mark, dict(box, color="blue", opacity=45))
         c.action("leave")
         self.wait(lambda: "연습" in c.db.history()[0]["title"])
         self.assertEqual(len(c.db.history()[0]["messages"]), 2)
+        self.assertEqual(c.db.history()[0]["messages"][-1]["mode"], "cell")
         self.assertIsNone(c.camera)
 
     def test_stale_answer_is_discarded(self):
@@ -199,7 +244,7 @@ class DeviceTests(unittest.TestCase):
                     self.assertIs(opts["deep"], deep)
                     if mode == "learn":
                         self.assertEqual(opts["situation"], "길 묻기")
-                        self.assertNotIn("web_required", opts)
+                        self.assertIs(opts["web_required"], index > 0)
                     else:
                         self.assertTrue(opts["web_required"])
                 self.assertFalse(any("deep" in msg for msg in self.ctrl.messages))
@@ -288,6 +333,32 @@ class DeviceTests(unittest.TestCase):
             self.wait(lambda: any(key == "reserved" for key, _ in self.events))
             sent.assert_called_once()
         self.assertIn("다시 보내지", self.events[-1][1]["text"])
+
+    @patch("tele.controller.subprocess.run")
+    def test_power_requires_second_touch(self, power):
+        self.api.env["TELE_ALLOW_SHUTDOWN"] = "1"
+        window = Window(self.ctrl, QSize(720, 1280))
+        self.addCleanup(window.close)
+        window.show()
+        self.app.processEvents()
+
+        def tap(name):
+            button = window.page.findChild(QAbstractButton, name)
+            self.assertTrue(button and button.isVisible() and button.isEnabled(), name)
+            QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+            self.app.processEvents()
+
+        for exit_button in ("cancel", "back", "home"):
+            tap("shutdown")
+            power.assert_not_called()
+            tap(exit_button)
+            power.assert_not_called()
+        tap("shutdown")
+        power.assert_not_called()
+        tap("confirm")
+        power.assert_called_once_with(
+            ["sudo", "-n", "/usr/bin/systemctl", "poweroff"], check=True, timeout=8
+        )
 
     def test_shutdown_only_if_allowed(self):
         with patch("tele.controller.subprocess.run") as power:

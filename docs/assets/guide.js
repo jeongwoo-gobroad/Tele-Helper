@@ -5,7 +5,7 @@ if (english) {
   document.documentElement.lang = 'en';
   document.title = 'Tele-Helper 1.1.0 · Remote phone support for families';
   document.querySelector('meta[name="description"]').content =
-    'Explore 12 Tele-Helper 1.1.0 screens, including family support, AI Deep thinking, web price comparisons and scheduling. View the Astra 3D design.';
+    'Explore Tele-Helper 1.1.0 for families. AI looks at the phone and checks the web only when unsure. Try English and Japanese practice with feedback in Korean.';
   for (const item of document.querySelectorAll('[data-en]')) item.textContent = item.dataset.en;
   for (const item of document.querySelectorAll('[data-label-en]')) item.setAttribute('aria-label',item.dataset.labelEn);
   for (const item of document.querySelectorAll('[data-alt-en]')) item.alt = item.dataset.altEn;
@@ -24,6 +24,18 @@ language.addEventListener('click', () => {
 });
 
 const label = (ko, en) => english ? en : ko;
+const assistExamples = [
+  {
+    id: 'assist', source: label('네이버 AI 탭', 'NAVER AI tab'), owner: 'NAVER Corp.',
+    url: 'https://navercorp.com/media/pressReleasesDetail?seq=10034429',
+    title: label('“추천해 준 가게 위치를 지도만 크게 펼쳐서 보고 싶어요.”', '“How do I enlarge the map of the restaurants NAVER suggested?”')
+  },
+  {
+    id: 'assist-os', source: 'Apple iOS 27', owner: 'Apple Inc.',
+    url: 'https://support.apple.com/en-us/127452',
+    title: label('“아이폰에서 소셜 미디어 항목 설명만 보려면 어디를 눌러요?”', '“Where do I tap on my iPhone to see just the description of Social Media?”')
+  }
+];
 const screens = [
   {
     id: 'home', icon: 'menu', name: label('홈', 'Home'),
@@ -56,12 +68,11 @@ const screens = [
     related: 'assist', action: label('기다리는 동안 AI에 묻기', 'Try AI while you wait')
   },
   {
-    id: 'assist', icon: 'focus', name: label('AI한테 지원받기', 'AI phone help'),
-    title: label('AI가 짚어 준 칸 따라가기', 'Follow the highlighted cell'),
+    id: 'assist', icon: 'focus', name: label('AI한테 지원받기', 'AI phone help'), examples: assistExamples,
     steps: [
-      label('“사진을 어디서 보나요?”라고 말하고 내용을 확인해 보내요. 어려운 질문은 말하기 버튼 옆 ‘깊은 사고’를 켜고 물어보세요.', 'Ask where to find your photos. Check the transcript and send it. For harder questions, turn on Deep thinking next to the talk button.'),
-      label('안내를 듣고 휴대폰에서 D3 칸의 사진 앱을 눌러요. 열리면 ‘했어요’를, 설명이 어렵다면 ‘모르겠어요’를 눌러요.', 'Listen and tap Photos on your phone, as shown in cell D3. Choose Done if it opens or I’m not sure if you need an explanation.'),
-      label('기본 설정에서 ‘잘 안돼요’로 두 번 연속 답하면 제안이 떠요. 다음 답부터 바꾸려면 ‘깊은 사고 켜기’를, 그대로 두려면 ‘그대로 하기’를 눌러요.', 'By default, two ‘잘 안돼요’ (It didn’t work) replies in a row bring up a choice. Turn on Deep thinking for the next answer or keep the current setting.')
+      label('하고 싶은 일을 말해 보세요. AI가 웹 검색 없이 휴대폰 화면 원본과 격자 사진을 보고 기기에 답과 확신도를 보내요.', 'Say what you want to do. AI checks the original phone image and a grid copy, then returns an answer and a confidence estimate to the app without searching.'),
+      label('확신도가 기준보다 낮을 때만 웹에서 답을 다시 확인해요. 자료가 나오면 ‘QR코드 표시하기’를 누르고 휴대폰으로 코드를 비춰 보세요.', 'AI checks the answer online only if confidence is below the cutoff. If sources are available, tap ‘QR코드 표시하기’ and scan the code to read one.'),
+      label('표시와 안내가 같은 곳을 가리키는지 확인하고 휴대폰에서 눌러요. 다르면 누르지 말고 ‘잘 안돼요’를 골라요.', 'Check that the mark and the instructions agree before tapping your phone. If they differ, choose “잘 안돼요” (It didn’t work).')
     ],
     related: 'history', action: label('저장한 해결 방법 보기', 'Review the saved steps')
   },
@@ -77,13 +88,52 @@ const screens = [
   },
   {
     id: 'learn', icon: 'book', name: label('AI와 외국어 학습하기', 'Language practice'),
-    title: label('식당에서 물 한 잔 부탁하기', 'Ask for water at a restaurant'),
-    steps: [
-      label('영어와 일본어 중 하나를 골라요. 국기와 이름으로 언어를 확인해요. ‘깊은 사고’는 연습을 시작하기 전이나 대화 중에 켤 수 있어요.', 'Choose English or Japanese and check the flag and language name. Turn on Deep thinking before practice or during the conversation.'),
-      label('초급·하·중 세 단계로 난이도를 맞춰요. 식당 주문, 길 묻기 등 여덟 가지 상황을 연습할 수 있어요.', 'Pick one of three levels and eight situations, such as ordering food or asking for directions.'),
-      label('뜻을 읽고 “Can I have some water, please?”라고 말해 보세요. AI가 손님을 맞는 직원처럼 대답해요.', 'Read the translation, then say “Can I have some water, please?” AI answers as the waiter.')
-    ],
-    related: 'voice', action: label('AI가 말하는 속도 바꾸기', 'Adjust the speaking speed')
+    examples: [
+      {
+        id: 'learn', caption: label('학습 설정', 'Setup'),
+        alt: label('학습과 실제 회화 중 하나를 정하고 영어 또는 일본어를 고르는 예시', 'Choose Study or Conversation and pick English or Japanese in the Korean app'),
+        title: label('어떤 언어로 연습할까요?', 'Which language would you like to practise?'),
+        steps: [
+          label('‘학습’과 ‘실제 회화’ 중 하나를 고른 뒤 영어 또는 일본어를 눌러요. 국기와 언어 이름을 확인하세요.', 'Choose Study or Conversation, then English or Japanese. Check the flag and language name.'),
+          label('난이도는 초급·하·중 세 단계예요. 식당 주문, 길 묻기 등 여덟 가지 상황 중 하나를 골라요.', 'Choose one of three levels and eight situations, such as ordering a meal or asking for directions.'),
+          label('‘웹 참고’와 ‘깊은 사고’는 상황을 고르기 전에도, 대화 중에도 바꿀 수 있어요.', 'You can change Use the web and Deep thinking before choosing a situation or during a conversation.')
+        ],
+        related: 'learn-study', action: label('일본어로 길 묻기', 'Ask for directions in Japanese')
+      },
+      {
+        id: 'learn-study', caption: label('학습', 'Study'),
+        title: label('“역은 어디예요?”', '“Where is the station?”'),
+        alt: label('일본어 초급 학습에서 길을 묻고 한국어 뜻을 확인하는 예시', 'A beginner Japanese lesson with directions and Korean explanations'),
+        steps: [
+          label('‘학습’에서 일본어, 초급, 길 묻기를 고른 예시예요. 국기와 언어 이름을 확인하세요.', 'This example uses beginner Japanese and the directions scenario in Study. Check the flag and language name.'),
+          label('“駅はどこですか。”라고 물어보세요. “駅はまっすぐ行ったところです。”는 곧장 가면 역이 나온다는 뜻이에요.', 'Ask “駅はどこですか。” The reply “駅はまっすぐ行ったところです。” means the station is straight ahead.'),
+          label('한국어 설명을 읽고 따라 말해 보세요. 말이 너무 빠르면 설정에서 AI가 읽는 속도를 낮출 수 있어요.', 'Read the Korean explanation and try saying it aloud. Slow the AI voice down in Settings if you need more time.')
+        ],
+        related: 'learn-conversation', action: label('영어 회화 예시 보기', 'See conversation practice in English')
+      },
+      {
+        id: 'learn-conversation', caption: label('실제 회화', 'Conversation'),
+        title: label('호텔에서 영어로 체크인하기', 'Check in at a hotel in English'),
+        alt: label('호텔 직원 역할의 AI가 객실 키 카드를 몇 장 드릴지 영어로 묻는 화면', 'The AI receptionist asks how many key cards you need'),
+        steps: [
+          label('‘실제 회화’에서 AI는 고른 언어로만 대답해요. 여기서는 호텔 직원 역할을 맡아요.', 'In Conversation, AI replies only in your chosen language. Here it plays a hotel receptionist.'),
+          label('객실 키 카드를 몇 장 드릴지 물으면 “Two, please.”라고 답해 보세요. 실제 이름이나 번호는 말하지 마세요.', 'When asked how many key cards you need, try “Two, please.” Keep your real name and numbers private.'),
+          label('한 번 이상 말을 주고받은 뒤 ‘회화 끝내고 한국어 리뷰 보기’를 눌러요.', 'After at least one exchange, tap ‘회화 끝내고 한국어 리뷰 보기’ to finish and get feedback in Korean.')
+        ],
+        related: 'learn-review', action: label('한국어 리뷰 읽기', 'Read the review in Korean')
+      },
+      {
+        id: 'learn-review', caption: label('한국어 리뷰', 'Review in Korean'),
+        title: label('객실 키 카드 두 장을 부탁하려면?', 'How do I ask for two key cards?'),
+        alt: label('한국어 조언과 객실 키 카드를 부탁하는 영어 문장, 그 뜻을 나란히 보여 주는 화면', 'Korean feedback, an English request for two key cards and its translation'),
+        steps: [
+          label('이 대화에서는 “Hello, I have a reservation.”으로 예약 사실을 자연스럽게 알린 점을 짚어 줘요.', 'The review notes that “Hello, I have a reservation.” sounded natural.'),
+          label('다음에 쓸 표현은 “Could I have two key cards, please?”예요. 바로 아래에 한국어 뜻이 나와요.', 'Try “Could I have two key cards, please?” The Korean meaning appears just below it.'),
+          label('다시 연습하려면 ‘다른 상황 고르기’를 눌러요.', 'Tap ‘다른 상황 고르기’ to practise another situation.')
+        ],
+        related: 'voice', action: label('AI가 말하는 속도 바꾸기', 'Adjust the speaking speed')
+      }
+    ]
   },
   {
     id: 'history', icon: 'note', name: label('지원 이력 보기', 'History'),
@@ -155,6 +205,8 @@ const tiles = document.querySelector('#tour-tiles');
 const dialog = document.querySelector('#tour-dialog');
 const related = document.querySelector('#tour-related');
 const enlarge = document.querySelector('#tour-enlarge');
+const examplePickers = document.querySelectorAll('.example-picker');
+const assistCredit = document.querySelector('#assist-credit');
 const svgNS = 'http://www.w3.org/2000/svg';
 let current = 0;
 
@@ -188,39 +240,71 @@ for (const web of [false, true]) {
 }
 
 function showScreen(id, initial = false) {
-  current = Math.max(0, screens.findIndex(item => item.id === id));
+  current = Math.max(0, screens.findIndex(item => item.id === id || item.examples?.some(entry => entry.id === id)));
   const item = screens[current];
+  const example = item.examples?.find(entry => entry.id === id);
+  const view = example ? { ...item, ...example } : item;
+  const caption = view.source ?? view.caption;
   picker.value = item.id;
   for (const entry of index.querySelectorAll('button')) {
     entry.setAttribute('aria-pressed', entry.dataset.screen === item.id);
   }
   tour.classList.toggle('wide', Boolean(item.web));
   tiles.hidden = item.id !== 'home';
+  for (const group of examplePickers) {
+    group.hidden = group.id !== item.id + '-picker';
+    if (group.hidden) continue;
+    for (const button of group.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', button.dataset.screen === view.id);
+    }
+  }
+  assistCredit.hidden = !view.source;
+  if (view.source) {
+    const original = document.querySelector('#assist-original');
+    original.href = view.url;
+    original.textContent = label('입력 화면 출처 · ', 'Source of test image · ') + view.source;
+    document.querySelector('#assist-owner').textContent = label(
+      '원본 화면의 권리는 ' + view.owner + ' 및 각 권리자에게 있습니다.',
+      'Rights to the original screen belong to ' + view.owner + ' and the respective rights holders.'
+    );
+  }
   document.querySelector('#tour-count').textContent = String(current + 1).padStart(2, '0') + ' / ' + screens.length;
-  document.querySelector('#tour-name').textContent = item.name;
-  document.querySelector('#tour-heading').textContent = item.title;
-  document.querySelector('#tour-steps').replaceChildren(...item.steps.map(step => {
+  document.querySelector('#tour-name').textContent = caption ? item.name + ' · ' + caption : item.name;
+  document.querySelector('#tour-heading').textContent = view.title;
+  document.querySelector('#tour-steps').replaceChildren(...view.steps.map(step => {
     const li = document.createElement('li');
     li.textContent = step;
     return li;
   }));
-  related.firstElementChild.textContent = item.action;
-  picture.alt = item.name + label(' 예시 화면', ' sample screen in Korean');
+  related.firstElementChild.textContent = view.action;
+  related.dataset.next = view.related;
+  picture.alt = view.source
+    ? view.source + label(' 화면에서 누를 곳과 실제 AI 답변을 보여 주는 Qt 앱 캡처', ' screen in the Korean Qt app with a tap target and an actual AI reply')
+    : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + item.id + '.png';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.1.0&rev=4';
   if (!initial) {
     const link = new URL(location);
-    link.searchParams.set('screen', item.id);
+    link.searchParams.set('screen', view.id);
     link.hash = 'tour';
     history.replaceState(null, '', link);
     const anchor = picker.offsetWidth ? tour : document.querySelector('#tour');
-    if (anchor.getBoundingClientRect().top < 0) anchor.scrollIntoView({block: 'start'});
+    if (!document.activeElement?.closest('.example-picker') && anchor.getBoundingClientRect().top < 0) {
+      anchor.scrollIntoView({block: 'start'});
+    }
   }
 }
 
 function move(direction) {
   showScreen(screens[(current + direction + screens.length) % screens.length].id);
+}
+for (const button of document.querySelectorAll('button[data-preview]')) {
+  button.addEventListener('click', () => {
+    showScreen(button.dataset.preview);
+    tour.querySelector('.example-picker:not([hidden]) [aria-pressed="true"]').focus();
+  });
+  button.hidden = false;
 }
 tour.addEventListener('click', event => {
   const entry = event.target.closest('button[data-screen]');
@@ -233,6 +317,17 @@ tour.addEventListener('click', event => {
 });
 tour.addEventListener('keydown', event => {
   if (event.target === picker || event.altKey || event.metaKey || event.ctrlKey) return;
+  const group = event.target.closest('.example-picker');
+  if (group) {
+    const buttons = Array.from(group.querySelectorAll('button'));
+    const step = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2}[event.key];
+    if (!step || Math.abs(step) >= buttons.length) return;
+    event.preventDefault();
+    const selected = buttons[(buttons.indexOf(event.target) + step + buttons.length) % buttons.length];
+    selected.focus({preventScroll: true});
+    showScreen(selected.dataset.screen);
+    return;
+  }
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
   event.preventDefault();
   move(event.key === 'ArrowRight' ? 1 : -1);
@@ -243,7 +338,7 @@ tour.addEventListener('keydown', event => {
 picker.addEventListener('change', () => showScreen(picker.value));
 document.querySelector('#previous').addEventListener('click', () => move(-1));
 document.querySelector('#next').addEventListener('click', () => move(1));
-related.addEventListener('click', () => showScreen(screens[current].related));
+related.addEventListener('click', () => showScreen(related.dataset.next));
 for (const type of ['load', 'error']) {
   picture.addEventListener(type, () => {
     const failed = type === 'error';
@@ -256,7 +351,7 @@ enlarge.addEventListener('click', () => {
   const image = dialog.querySelector('img');
   image.src = picture.src;
   image.alt = picture.alt;
-  document.querySelector('#tour-caption').textContent = screens[current].name;
+  document.querySelector('#tour-caption').textContent = document.querySelector('#tour-name').textContent;
   document.querySelector('#tour-full').href = picture.src;
   dialog.showModal();
 });

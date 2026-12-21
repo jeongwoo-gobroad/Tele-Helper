@@ -10,6 +10,7 @@ from typing import NamedTuple
 import cv2
 import numpy as np
 
+from .guidance import COLORS, VERTICES
 from .services import ServiceError
 
 MODEL = Path(__file__).resolve().parents[1] / "models/yolo9_t.onnx"
@@ -127,6 +128,7 @@ class Detector:
 class PhoneView(NamedTuple):
     frame: np.ndarray
     bounds: tuple[int, int, int, int]
+    original: np.ndarray
 
     @property
     def phone(self):
@@ -152,7 +154,7 @@ def phone_view(frame, box):
     w, h = round(roi.shape[1] * scale), round(roi.shape[0] * scale)
     x, y = (WIDTH - w) // 2, (HEIGHT - h) // 2
     out[y : y + h, x : x + w] = cv2.resize(roi, (w, h), interpolation=cv2.INTER_AREA)
-    return PhoneView(out, (x, y, w, h))
+    return PhoneView(out, (x, y, w, h), roi.copy())
 
 
 def crop(frame, box):
@@ -170,6 +172,16 @@ def grid_shape(frame):
     low = max(1, int(target))
     rows = min((low, low + 1), key=lambda n: abs(h / n - w / cols))
     return cols, rows
+
+
+def guidance_images(frame, original=None):
+    # 같은 시점의 사진 두 장이에요. 원본은 글자를 읽고 작은 격자 사진은 칸을 찾는 데 써요.
+    raw = frame if original is None else original
+    ok, encoded = cv2.imencode(".jpg", raw, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    if not ok:
+        raise ServiceError(ALIGN)
+    overlay, grid = grid_image(frame)
+    return {"image": encoded.tobytes(), "overlay": overlay, "grid": grid}
 
 
 def grid_image(frame):
@@ -192,6 +204,11 @@ def grid_image(frame):
                 1,
                 cv2.LINE_AA,
             )
+    for row in range(1, rows):
+        for col in range(1, cols):
+            dot = (round(col * width / cols), round(row * height / rows))
+            cv2.circle(layer, dot, 3, (85, 27, 0), -1, cv2.LINE_AA)
+            cv2.circle(layer, dot, 2, (0, 220, 255), -1, cv2.LINE_AA)
     return cv2.imencode(".jpg", layer, [cv2.IMWRITE_JPEG_QUALITY, 91])[1].tobytes(), (
         cols,
         rows,
@@ -212,11 +229,43 @@ def cell_mark(cell, grid, bounds=(0, 0, WIDTH, HEIGHT)):
     )
 
 
+def guidance_mark(answer, grid, bounds):
+    box = cell_mark(answer.get("cell"), grid, bounds)
+    if not box or not answer.get("mode"):
+        return box
+    if answer["mode"] == "point":
+        dx, dy = VERTICES[answer["vertex"]]
+        size = min(box["w"] * WIDTH, box["h"] * HEIGHT)
+        box = dict(type="point", x=box["x"] + dx * box["w"], y=box["y"] + dy * box["h"],
+                   radius=round(max(14, min(42, size / 3))))
+    return dict(box, color=answer["color"], opacity=answer["opacity"])
+
+
+def _tinted(frame, mark, x, y):
+    layer = frame.copy()
+    color = COLORS[mark["color"]]
+    point = mark["type"] == "point"
+    if point:
+        shape, extent = cv2.circle, mark["radius"]
+    else:
+        shape = cv2.rectangle
+        extent = (round((mark["x"] + mark["w"]) * WIDTH), round((mark["y"] + mark["h"]) * HEIGHT))
+    shape(layer, (x, y), extent, color, -1, cv2.LINE_AA)
+    alpha = mark["opacity"] / 100
+    result = cv2.addWeighted(layer, alpha, frame, 1 - alpha, 0)
+    # 밝은 화면과 어두운 화면 양쪽에서 윤곽이 남게 해요.
+    for ink, stroke in [((255, 255, 255), 8), (color, 5)]:
+        shape(result, (x, y), extent, ink, stroke, cv2.LINE_AA)
+    return result
+
+
 def annotated(frame, mark):
     if not mark:
         return frame
-    image = frame.copy()
     x, y = round(WIDTH * mark["x"]), round(HEIGHT * mark["y"])
+    if "opacity" in mark:
+        return _tinted(frame, mark, x, y)
+    image = frame.copy()
     for color, stroke in [((255, 255, 255), 12), ((32, 52, 240), 7)]:
         if mark["type"] == "point":
             cv2.circle(image, (x, y), 30, color, stroke, cv2.LINE_AA)

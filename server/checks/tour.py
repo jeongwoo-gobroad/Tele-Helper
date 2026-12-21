@@ -1,4 +1,4 @@
-"""Render the Pages walkthrough from the touch UI using synthetic inputs only."""
+"""Render examples. Public live captures come from screen_walk and lesson_walk."""
 
 import argparse
 import os
@@ -53,11 +53,12 @@ def render(folder, clock):
         demo.changed.emit("transcript", {"text": message})
         app.processEvents()
 
-    def save(name):
+    def save(name, *, home=True):
         QTest.qWait(150)
         if not window.grab().save(str(folder / (name + ".png"))):
             raise OSError(name)
-        tap("home")
+        if home:
+            tap("home")
 
     view = phone_view(*mock_camera())
     image = annotated(view.frame, cell_mark("D3", grid_shape(view.phone), view.bounds))
@@ -71,14 +72,6 @@ def render(folder, clock):
     tap("reserve", "day-plus", "time-plus")
     say("손주 사진을 가족에게 보내는 방법이 궁금해요.")
     save("reserve")
-    tap("assist")
-    demo.frame.emit(frame)
-    say("사진을 어디서 보나요?")
-    tap("send")
-    demo.changed.emit("reply", {"text": "위쪽 오른편의 분홍색 사진 그림을 누르세요.", "cell": "D3"})
-    app.processEvents()
-    demo.frame.emit(frame)
-    save("assist")
     tap("chat", "web-reference")
     say("지구와 화성의 달은 몇 개인가요?")
     tap("send")
@@ -89,12 +82,26 @@ def render(folder, clock):
         "sources": [{"title": "NASA · 태양계의 위성", "url": "https://science.nasa.gov/solar-system/moons/"}],
     })
     save("chat")
-    tap("learn", "영어", "하", "식당 주문")
-    demo.changed.emit("reply", {"text": "What would you like?\n무엇을 드릴까요?"})
-    say("Can I have some water, please?")
+    tap("learn")
+    save("learn", home=False)
+    tap("일본어", "초급", "길 묻기")
+    demo.changed.emit("reply", {"text": "駅はどこですか。\n역은 어디예요?"})
+    say("駅はどこですか。")
     tap("send")
-    demo.changed.emit("reply", {"text": "Sure. Here you are.\n물론이죠. 여기 있습니다."})
-    save("learn")
+    demo.changed.emit("reply", {"text": "まっすぐです。\n곧장 가시면 돼요."})
+    save("learn-study")
+    tap("learn", "conversation", "영어", "하", "식당 주문")
+    demo.changed.emit("reply", {"text": "What would you like to drink?"})
+    say("Water, please.")
+    tap("send")
+    demo.changed.emit("reply", {"text": "Still or sparkling?"})
+    save("learn-conversation", home=False)
+    tap("review")
+    demo.changed.emit("review", {
+        "text": "물을 달라고 분명하게 말씀하셨어요. 조금 더 정중하게 부탁해 볼까요?\n"
+                "Could I have some water, please?\n물 좀 주시겠어요?",
+    })
+    save("learn-review")
     tap("history")
     demo.changed.emit("history", {"items": [
         {"date": "2026.12.22 10:05", "mode": "assist", "title": "휴대전화에서 사진 찾기"},
@@ -116,5 +123,5 @@ def render(folder, clock):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("folder", type=Path, help="Output directory for the ten PNG screens")
+    parser.add_argument("folder", type=Path, help="Output directory for the sample PNG screens")
     render(parser.parse_args().folder)

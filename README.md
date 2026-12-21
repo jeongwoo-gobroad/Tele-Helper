@@ -19,9 +19,17 @@ The Korean touch UI also supports appointment requests via Gmail, step-by-step A
 
 ## Web references and voice
 
-Select **깊은 사고** in phone guidance, chat or language practice to use GPT‑6.2 Sol with high reasoning effort. It can take longer and cost more. New sessions default to GPT‑6 Luna. Two consecutive **잘 안돼요** taps on one step prompt the user to opt in for the next answer. The threshold is adjustable from one to ten. Set it to zero to turn off suggestions.
+**AI한테 지원받기** uses the latest phone image to answer a question or check progress. GPT-6 Luna first replies without web tools and estimates its confidence. Below 0.97, the app withholds the draft and checks the same two images once more with a required web search. Only a completed search with a usable HTTPS source can replace that draft. [The screen tests](docs/benchmarks/README.md) show that a confident answer can still point to the wrong place. Compare the label with the instruction before tapping.
 
-In AI chat, check **웹 참고** beside the microphone to require a search with sources. Otherwise AI can decide when to search. Shopping comparisons request live information, including quantities, shipping and membership conditions when available. Prices appear after the product source check. Verify any final price on the merchant’s page. Tap a source to show its QR code and scan it on a phone. Charts and source cards remain in chat history.
+AI guidance can shade a grid cell with a border or draw a translucent circle centered on a grid intersection. The AI selects a color and opacity for the mark. Check the label or icon under the mark before tapping the actual phone. When no tap is needed, the AI can answer without a mark. During a family call, the helper controls the pointer and grid manually. [How AI marks work](docs/services.md#ai-지원의-위치-표시)
+
+Each new session starts with GPT‑6 Luna at medium reasoning effort for phone guidance and low effort for chat and language practice. Select **깊은 사고** in any of these modes to use GPT‑6.2 Sol at high effort. This can take longer and cost more. Two consecutive **잘 안돼요** taps on one step prompt the user to opt in for the next request. Accepting does not resend the previous question. The threshold is adjustable from one to ten. Set it to zero to turn off suggestions.
+
+In AI chat, check **웹 참고** beside the microphone to require a search with sources. Otherwise AI can decide when to search. Shopping comparisons request live information, including quantities, shipping and membership conditions when available. Prices appear after the product source check. Verify any final price on the merchant’s page.
+
+For English or Japanese, choose **학습** to see a phrase followed by its Korean meaning or **실제 회화** to converse entirely in the selected language. Both modes search only when **웹 참고** is checked. After at least one exchange, tap **회화 끝내고 한국어 리뷰 보기** to finish the conversation, hear feedback in Korean and try a new phrase with its translation. The [review](docs/services.md#외국어-학습과-실제-회화) uses the transcript, so it cannot assess pronunciation.
+
+When a search provides sources, check the site name under the answer, then tap **QR코드 표시하기** to scan the code with a phone. During guidance, **QR코드 접기** or Back returns to the same step. Local history retains sources, the location indicated during guidance, charts for chat and completed conversation reviews.
 
 Set **AI 목소리 설정** to preview six voices and change reading speed (70–130%) and AI volume (0–100%) independently of call volume. The production device needs working audio hardware to hear previews.
 
@@ -54,7 +62,9 @@ The example environment starts with mock inputs and offline AI. Set `OPENAI_API_
 
 ## Privacy and testing
 
-Sites handles sign-in and initial WebRTC signaling. Peers normally exchange video, audio, pointers and notes directly. When direct connections fail, the helper can load a trusted, short-lived TURN configuration in the browser for an encrypted relay call. The relay can see connection metadata. Its credentials stay out of Sites and the device. See [connection options](client/README.md). The device crops the camera frame locally. AI guidance uploads a gridded crop with each question or progress update. Speech, summaries, chat and optional web search can use paid OpenAI services.
+Sites handles sign-in and initial WebRTC signaling. Peers normally exchange video, audio, pointers and notes directly. When direct connections fail, the helper can load a trusted, short-lived TURN configuration in the browser for an encrypted relay call. The relay can see connection metadata. Its credentials stay out of Sites and the device. See [connection options](client/README.md).
+
+**Before sending a question or progress update, cover passwords, verification codes, payment details and private notifications.** For each online guidance request, the Pi sends OpenAI the conversation text and two JPEGs from the same frame. One shows the detected phone area at its original resolution for reading text and icons. The other has a grid for locating the target. The model is instructed to keep private details out of search queries. This does not redact the images or transcript. Camera and audio mocks alone still allow paid AI and search requests. Use `TELE_OFFLINE=1` for offline practice.
 
 The app keeps transcripts, notes, summaries and preferences in `~/tele/state/sessions.sqlite3`, without an automatic expiry date. It does not add raw audio or frames to that history. Protect access to the device account as the database is unencrypted.
 

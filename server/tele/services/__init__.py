@@ -21,5 +21,9 @@ class Services(Voice):
     def summary(self, mode: str, messages: list[dict]) -> dict:
         return assistant.summary(self.env, mode, messages)
 
+    def review(self, messages: list[dict], *, language: str, level: str, situation: str, deep=False) -> dict:
+        return assistant.review(self.env, messages, language=language, level=level,
+                                situation=situation, deep=deep)
+
     def reserve(self, topic: str, slot: str) -> str:
         return gmail.reserve(self.env, topic, slot)

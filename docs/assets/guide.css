@@ -160,6 +160,22 @@ section {
 #tour { position: relative }
 #tour h2 { margin-bottom: .52rem }
 #tour > .annotation { text-wrap: pretty }
+.tour-shortcuts { display: flex; flex-wrap: wrap; gap: .25rem 1.2rem; margin-top: .3rem }
+button[data-preview] {
+  color: var(--link);
+  padding: .2rem 0;
+  min-height: 44px;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  font-weight: 650;
+}
+#app .feature p + p { margin-top: .5rem }
+#practice article { display: flex; flex-direction: column; align-items: start }
+#practice article p { margin-bottom: .7rem }
+#practice article button { margin-top: auto }
+#practice [lang="ja"] { font-size: 1.08rem; font-weight: 650; color: var(--ink) }
 #tour-view { scroll-margin-top: 1rem; margin-top: 1.65rem }
 .tour-picker { position: absolute; right: clamp(22px,3.75vw,44px); top: 3.1rem }
 .tour-pager, .tour-pager button, #tour-index button, #tour-related, #tour-dialog div { display: flex; align-items: center }
@@ -217,6 +233,32 @@ section {
   box-shadow: 0 1px 2px #132b4c24, 0 14px 30px -14px #132b4c44, 0 0 0 1px #6491bd26;
 }
 #tour-image { display: block; width: 100%; height: auto }
+.example-picker:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .3rem;
+  width: min(100%,18.75rem);
+  padding: .25rem;
+  border-radius: 15px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.example-picker button {
+  min-height: 44px;
+  border-radius: 11px;
+  padding: .35rem .1rem;
+  font-size: .92rem;
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--text);
+}
+.example-picker button:hover { color: var(--link); background: var(--panel) }
+.example-picker button[aria-pressed="true"] { color: white; background: var(--accent) }
+#assist-credit { border-top: 1px solid var(--line); padding-top: .85rem; margin-bottom: 1.15rem }
+#assist-credit p { text-wrap: pretty; line-height: 1.6 }
+#assist-credit p + p { margin-top: .5rem }
+#assist-credit a { font-weight: 650 }
+#assist-owner { display: block; margin-top: .15rem }
 /* 720 × 1280 홈 화면에서 메뉴가 차지하는 비율을 그대로 써요. */
 #tour-tiles:not([hidden]) {
   position: absolute;

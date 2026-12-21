@@ -133,6 +133,11 @@ class Style:
                 {selector}:disabled {{ color:{c['disabled']}; background:{c['disabledBg']};
                                        border-color:{c['disabledBg']}; }}
             """
+        rules += f"""
+            QPushButton[practice="true"]:checked {{
+                background:{c['pale']}; border:{self.px(3)}px solid {c[BLUE]};
+            }}
+        """
         # 일몰에 통화와 작성 중인 문장이 끊기지 않도록 기존 화면에 색만 입힌다.
         window.setStyleSheet(rules)
         for widget in window.findChildren(QWidget):
@@ -211,6 +216,28 @@ class Style:
         frame.setObjectName("panel")
         frame.setProperty("own", own)
         return frame
+
+
+def practice_button(style, name, title, hint, selected, callback):
+    button = style.button("", callback, height=150, name=name)
+    button.setProperty("practice", True)
+    button.setCheckable(True)
+    button.setAutoExclusive(True)
+    button.setAccessibleName(title)
+    button.setAccessibleDescription(hint)
+    body = column(button, style.px(16), style.px(4))
+    heading = row(gap=style.px(12))
+    heading.addWidget(style.label(title, 31, INK, True), 1)
+    check = style.glyph("check", 36)
+    heading.addWidget(check)
+    body.addLayout(heading)
+    body.addWidget(style.label(hint, 24, SUBTLE))
+    for child in button.findChildren(QWidget):
+        child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    check.hide()
+    button.toggled.connect(check.setVisible)
+    button.setChecked(selected)
+    return button
 
 
 class ReplyOption(QCheckBox):
@@ -333,8 +360,9 @@ class Bubble(QFrame):
 
 
 class Feed(QScrollArea):
-    def __init__(self, style):
+    def __init__(self, style, open_source=None):
         super().__init__()
+        self.open_source = open_source
         p = style.px
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setWidgetResizable(True)
@@ -346,14 +374,29 @@ class Feed(QScrollArea):
         self.items.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.setWidget(body)
         self.jump = QTimer(self)
+        self.target = None
+        self.anchor = 0
         self.jump.setSingleShot(True)
         self.jump.timeout.connect(self._reveal)
+        self.verticalScrollBar().actionTriggered.connect(self._detach)
+        self.verticalScrollBar().sliderPressed.connect(self._detach)
+        scroller = QScroller.scroller(self.viewport())
+        scroller.stateChanged.connect(self._scroll_state)
+
+    def _scroll_state(self, state):
+        if state == QScroller.State.Dragging:
+            self._detach()
+
+    def _detach(self):
+        self.target = None
+        self.jump.stop()
 
     def _reveal(self):
         bar = self.verticalScrollBar()
         # 긴 답변이 오면 첫 문장부터 보인다. 아래의 출처가 본문을 밀어내지 않게 한다.
         if self.target and self.target.isVisible():
             bar.setValue(min(self.target.y(), bar.maximum()))
+            self.anchor = bar.value()
 
     def append(self, widget, scroll=True):
         self.items.addWidget(widget)
@@ -364,9 +407,8 @@ class Feed(QScrollArea):
     def follow(self, widget):
         # 답변의 첫 줄까지만 따라가고 손으로 옮긴 위치는 유지한다.
         bar = self.verticalScrollBar()
-        if (not self.jump.isActive() and bar.value() == bar.maximum()
-                and bar.value() <= widget.y()):
-            self.target = widget
+        # 줄바꿈으로 최댓값이 달라져도 마지막으로 자동 이동한 위치라면 계속 따라가요.
+        if self.target is widget and not self.jump.isActive() and bar.value() == self.anchor:
             self.jump.start(20)
 
     def discard(self, widget):
@@ -480,6 +522,7 @@ class SourceCard(QFrame):
         super().__init__()
         self.setObjectName("panel")
         self.theme, self.feed = style, feed
+        self.domain, self.title = domain, title
         self.code = SourceCode(payload)
         self.code.ready.connect(self._render)
         self.started = False
@@ -536,14 +579,17 @@ class SourceCard(QFrame):
         self.caption.setText("QR코드 접기" if show else "QR코드 표시하기")
         self.toggle.setAccessibleName(self.caption.text())
         self.theme.draw_icon(self.arrow, "collapse" if show else "expand")
-        self.detail.setVisible(show)
         self.reveal.stop()
         if show:
             self.feed.jump.stop()
+            if self.feed.open_source:
+                self.feed.open_source(self)
+            else:
+                self.reveal.start(20)
             if not self.started:
                 self.started = True
                 QThreadPool.globalInstance().start(self.code.generate)
-            self.reveal.start(20)
+        self.detail.setVisible(show)
 
     def _render(self, image):
         if image.isNull():
@@ -556,7 +602,7 @@ class SourceCard(QFrame):
             self.image.setPixmap(QPixmap.fromImage(image.scaled(side, side)))
             self.image.show()
             self.hint.setText("휴대전화 카메라로 QR코드를 비춰 주세요.")
-        if self.toggle.isChecked() and not self.visibleRegion().isEmpty():
+        if not self.feed.open_source and self.toggle.isChecked() and not self.visibleRegion().isEmpty():
             self.reveal.start(20)
 
     def _reveal(self):

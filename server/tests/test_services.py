@@ -19,6 +19,10 @@ from tele.services import ServiceError, Services, authorize, gmail, setup_mail
 
 QUESTION = [{"role": "user", "content": "어디를 눌러요?"}]
 MAIL = {"TELE_GMAIL_FROM": "parent@example.com", "TELE_GMAIL_TO": "family@example.com"}
+GUIDE = {"type": "web_search_call", "status": "completed",
+         "action": {"type": "search", "sources": [{"url": "https://example.org/help"}]}}
+MARK = {"text": "오른쪽이에요.", "mode": "cell", "cell": "B3",
+        "vertex": "", "color": "red", "opacity": 45}
 
 
 def reply(result, annotations=None):
@@ -40,6 +44,9 @@ class AssistantTest(unittest.TestCase):
                                   "물건 사기", "호텔 체크인", "병원 방문", "취미 이야기"):
                     result = service.ask("learn", QUESTION, language=language, level=level, situation=situation)
                     self.assertIn(situation, result["text"])
+                    _, phrase, meaning = result["text"].splitlines()
+                    self.assertNotRegex(phrase, "[가-힣]")
+                    self.assertRegex(meaning, "[가-힣]")
         self.assertIn("연습", service.summary("chat", QUESTION)["title"])
         with self.assertRaises(ServiceError):
             service.reserve("사진", "5시")
@@ -49,22 +56,83 @@ class AssistantTest(unittest.TestCase):
         service = Services({})
         transcript = [{"role": "system", "content": "skip me"}, *QUESTION]
         for grid, last in [((2, 4), "B4"), ((4, 8), "D8"), ((8, 16), "H16"), ((4, 9), "D9"), ((8, 20), "H20")]:
-            send.return_value = reply({"text": "오른쪽이에요.", "cell": last})
-            result = service.ask("assist", transcript, image=b"jpeg", grid=grid)
-            self.assertEqual(result["cell"], last)
+            mark = dict(MARK, cell=last)
+            send.return_value = reply(mark)
+            send.return_value["output"].insert(0, GUIDE)
+            result = service.ask("assist", transcript, web_required=True, image=b"jpeg", overlay=b"grid", grid=grid)
+            self.assertEqual({key: result[key] for key in mark}, mark)
             payload = send.call_args.kwargs["json"]
             self.assertIn("전사문", payload["instructions"])
             self.assertIn("어르신", payload["instructions"])
             self.assertEqual(payload["model"], "gpt-6-luna")
+            self.assertEqual(payload["reasoning"], {"effort": "medium"})
             self.assertFalse(payload["store"])
-            self.assertNotIn("tools", payload)
+            self.assertEqual(payload["tool_choice"], "required")
+            self.assertEqual(payload["tools"], [{"type": "web_search", "external_web_access": True,
+                                                "search_context_size": "low"}])
+            self.assertEqual(payload["max_tool_calls"], 2)
             self.assertEqual(len(payload["input"]), 1)
-            self.assertTrue(payload["input"][-1]["content"][1]["image_url"].startswith("data:image/jpeg;"))
+            images = payload["input"][-1]["content"][1:]
+            self.assertEqual([base64.b64decode(x["image_url"].split(",")[1]) for x in images], [b"jpeg", b"grid"])
+            self.assertEqual(result["sources"][0]["url"], "https://example.org/help")
             self.assertEqual(transcript[-1]["content"], "어디를 눌러요?")
-        self.assertEqual(service.ask("assist", QUESTION, image=b"jpeg", grid=(4, 8))["cell"], "")
-        for args in [{}, {"image": b"x", "grid": (1, 1)}]:
+        send.reset_mock()
+        for args in [{}, {"image": b"x"}, {"image": b"x", "overlay": b"x"},
+                     {"image": b"x", "overlay": b"y", "grid": (1, 1)}]:
             with self.assertRaises(ServiceError):
                 service.ask("assist", QUESTION, **args)
+        send.assert_not_called()
+
+    @patch("tele.services.assistant.openai")
+    def test_point_preserves_corner_color_and_opacity(self, send):
+        for vertex, color, opacity in [
+            ("tl", "green", 30), ("tr", "blue", 45), ("bl", "orange", 60), ("br", "magenta", 75),
+        ]:
+            with self.subTest(vertex=vertex):
+                mark = dict(MARK, mode="point", vertex=vertex, color=color, opacity=opacity)
+                send.return_value = reply(mark)
+                send.return_value["output"].insert(0, GUIDE)
+                result = Services({}).ask("assist", QUESTION, web_required=True, image=b"jpeg", overlay=b"grid")
+                self.assertEqual({key: result[key] for key in mark}, mark)
+                self.assertIs(type(result["opacity"]), int)
+
+    @patch("tele.services.assistant.openai")
+    def test_invalid_guidance_is_rejected_without_another_search(self, send):
+        invalid = [
+            dict(MARK, mode="none"), dict(MARK, mode="none", cell="", vertex="tl"),
+            dict(MARK, cell=""), dict(MARK, cell="H20"), dict(MARK, vertex="tr"),
+            dict(MARK, mode="point"), dict(MARK, mode="point", vertex="center"),
+            dict(MARK, mode="point", vertex="br", cell=""),
+            dict(MARK, mode="point", vertex="bl", cell="E1"),
+            dict(MARK, mode="circle"), dict(MARK, color="purple"),
+            dict(MARK, opacity=50), dict(MARK, opacity="45"), dict(MARK, opacity=45.0),
+            {"text": "이전 형식", "cell": "A1"},
+        ]
+        for mark in invalid:
+            with self.subTest(mark=mark):
+                send.reset_mock()
+                send.return_value = reply(mark)
+                send.return_value["output"].insert(0, GUIDE)
+                with self.assertRaises(ServiceError):
+                    Services({}).ask("assist", QUESTION, web_required=True, image=b"jpeg", overlay=b"grid", grid=(4, 8))
+                send.assert_called_once()
+
+    @patch("tele.services.assistant.openai")
+    def test_guidance_needs_a_new_completed_search_with_public_sources(self, send):
+        previous = [*QUESTION, {"role": "assistant", "content": "답", "sources": [{"url": "https://old.org"}]}]
+        for tool in (None, dict(GUIDE, status="failed"),
+                     dict(GUIDE, action=dict(GUIDE["action"], type="open_page")),
+                     dict(GUIDE, action={"type": "search", "sources": [{"url": "file:///invalid"}]})):
+            send.return_value = reply(MARK, [
+                {"type": "url_citation", "url": "https://example.org/unverified"}
+            ])
+            if tool:
+                send.return_value["output"].insert(0, tool)
+            with self.assertRaises(ServiceError):
+                Services({}).ask("assist", previous + [{"role": "user", "content": "잘 안돼요"}],
+                                 web_required=True, image=b"original", overlay=b"grid")
+            self.assertEqual(send.call_args.kwargs["json"]["input"][1], {"role": "assistant", "content": "답"})
+        self.assertEqual(send.call_count, 4)
 
     @patch("tele.services.assistant.openai")
     def test_chat_citations_and_numeric_chart(self, send):
@@ -90,9 +158,10 @@ class AssistantTest(unittest.TestCase):
 
     @patch("tele.services.assistant.openai")
     def test_learning_and_summary(self, send):
-        send.return_value = reply({"text": "駅はどこですか。"})
+        send.return_value = reply({"text": "駅はどこですか。", "meaning": "역은 어디예요?"})
         service = Services({})
-        service.ask("learn", QUESTION, language="일본어", level="중", situation="길 묻기")
+        result = service.ask("learn", QUESTION, language="일본어", level="중", situation="길 묻기")
+        self.assertEqual(result["text"], "駅はどこですか。\n역은 어디예요?")
         payload = send.call_args.kwargs["json"]
         self.assertIn("일본어", payload["instructions"])
         self.assertIn("길 묻기", payload["instructions"])

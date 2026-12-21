@@ -25,7 +25,7 @@ class DeepModelTest(unittest.TestCase):
         output = []
         if source:
             output.append({"type": "web_search_call", "status": "completed",
-                           "action": {"sources": [{"type": "url", "url": source}]}})
+                           "action": {"type": "search", "sources": [{"type": "url", "url": source}]}})
         part = {"type": "output_text", "text": json.dumps(answer)}
         output.append({"type": "message", "phase": "final_answer", "content": [part]})
         data = {"status": status, "output": output}
@@ -39,7 +39,7 @@ class DeepModelTest(unittest.TestCase):
                 {"type": "response.output_item.added", "output_index": index,
                  "item": {"type": "message", "id": "m"}},
             ]
-            if split and source:
+            if source and (split or "cell" in answer):
                 events.insert(0, {"type": "response.output_item.done", "item": output[0]})
             events.extend({"type": "response.output_text.delta", "output_index": index, "item_id": "m",
                            "delta": chunk} for chunk in chunks)
@@ -62,18 +62,32 @@ class DeepModelTest(unittest.TestCase):
         return payload
 
     def test_assist_stream_preserves_phone_and_grid(self):
-        self.serve({"text": "사진을 눌러 주세요.", "cell": "H13"}, stream=True)
-        result = self.service.ask("assist", QUESTION, image=b"test", grid=(8, 18),
+        mark = {"text": "사진을 눌러 주세요.", "mode": "point", "cell": "H13",
+                "vertex": "bl", "color": "cyan", "opacity": 60}
+        self.serve(mark, stream=True, source="https://example.org/help")
+        result = self.service.ask("assist", QUESTION, web_required=True, image=b"test", overlay=b"grid", grid=(8, 18),
                                   deep=True, on_text=self.updates.append)
-        self.assertEqual(result["cell"], "H13")
+        self.assertEqual({key: result[key] for key in mark}, mark)
         self.assertEqual(self.updates, ["사진", result["text"]])
         payload = self.check_model(True)
         self.assertTrue(payload["stream"])
-        self.assertNotIn("tools", payload)
+        self.assertEqual(payload["tool_choice"], "required")
+        self.assertEqual(payload["max_tool_calls"], 2)
+        self.assertEqual(result["sources"][0]["url"], "https://example.org/help")
         self.assertEqual(payload["input"][0]["content"][1], {
             "type": "input_image", "image_url": "data:image/jpeg;base64,dGVzdA==", "detail": "high",
         })
-        cells = payload["text"]["format"]["schema"]["properties"]["cell"]["enum"]
+        schema = payload["text"]["format"]["schema"]
+        self.assertCountEqual(schema["required"], mark)
+        self.assertFalse(schema["additionalProperties"])
+        fields = schema["properties"]
+        self.assertCountEqual(fields["mode"]["enum"], ["cell", "point", "none"])
+        self.assertCountEqual(fields["vertex"]["enum"], ["", "tl", "tr", "bl", "br"])
+        self.assertCountEqual(fields["color"]["enum"], ["red", "orange", "cyan", "blue", "green", "magenta"])
+        self.assertEqual(fields["opacity"]["type"], "integer")
+        self.assertCountEqual(fields["opacity"]["enum"], [30, 45, 60, 75])
+        cells = fields["cell"]["enum"]
+        self.assertIn("", cells)
         self.assertIn("H18", cells)
         self.assertNotIn("H19", cells)
 
@@ -83,11 +97,15 @@ class DeepModelTest(unittest.TestCase):
             {"role": "assistant", "content": "사진 아이콘을 눌러 보세요."},
             {"role": "user", "content": "지시한 걸 했어요"},
         ]
-        self.serve({"text": "앨범이 열렸어요.", "cell": ""})
-        result = self.service.ask("assist", history, deep=True, image=b"album", grid=(2, 4))
-        self.assertEqual(result["cell"], "")
+        done = {"text": "앨범이 열렸어요.", "mode": "none", "cell": "",
+                "vertex": "", "color": "orange", "opacity": 30}
+        self.serve(done, source="https://example.org/help")
+        result = self.service.ask("assist", history, deep=True, web_required=True, image=b"album", overlay=b"grid", grid=(2, 4))
+        self.assertEqual({key: result[key] for key in done}, done)
         payload = self.check_model(True)
         self.assertEqual(payload["input"][0], history[0])
+        self.assertEqual(payload["tool_choice"], "required")
+        self.assertEqual(len(payload["input"][-1]["content"]), 3)
         instructions = " ".join(payload["instructions"].split())
         self.assertIn("추가 동작을 권하지 마세요", instructions)
         self.assertIn("사진 목록이 보이면 완료", instructions)
@@ -133,13 +151,13 @@ class DeepModelTest(unittest.TestCase):
 
     def test_lessons_and_summary_keep_independent_model_settings(self):
         self.service.env.update(TELE_DEEP_MODEL="custom-high", TELE_AI_MODEL="custom-low")
-        self.serve({"text": "いくらですか。 얼마예요?"})
+        self.serve({"text": "いくらですか。", "meaning": "얼마예요?"})
         self.service.ask("learn", QUESTION, deep=True, language="일본어", level="중", situation="물건 사기")
         payload = self.check_model(True, "custom-high")
         for word in ("일본어", "물건 사기", "난이도는 중"):
             self.assertIn(word, payload["instructions"])
         self.assertNotIn("tools", payload)
-        self.serve({"text": "Hello. 안녕하세요."})
+        self.serve({"text": "Hello.", "meaning": "안녕하세요."})
         self.service.ask("learn", QUESTION)
         self.assertIn("영어", self.check_model(False, "custom-low")["instructions"])
         self.serve({"title": "물건 사기", "summary": "가격을 묻는 연습을 했어요."})
@@ -148,7 +166,7 @@ class DeepModelTest(unittest.TestCase):
 
     def test_default_requires_explicit_boolean_and_blank_variables_fall_back(self):
         self.service.env.update(TELE_DEEP_MODEL="", TELE_AI_MODEL="")
-        self.serve({"text": "안녕하세요."})
+        self.serve({"text": "Hello.", "meaning": "안녕하세요."})
         for option in (True, False, "false", "1", 1, None):
             with self.subTest(option=option):
                 self.service.ask("learn", QUESTION, deep=option)
@@ -173,7 +191,7 @@ class DeepModelTest(unittest.TestCase):
         for deep, elapsed in [(False, 91), (True, 120), (True, 181)]:
             with self.subTest(deep=deep, elapsed=elapsed):
                 clock.monotonic.side_effect = [0, elapsed]
-                self.serve({"text": "안녕하세요."}, stream=True)
+                self.serve({"text": "Hello.", "meaning": "안녕하세요."}, stream=True)
                 if deep and elapsed < 180:
                     self.service.ask("learn", QUESTION, deep=deep, on_text=self.updates.append)
                 else:

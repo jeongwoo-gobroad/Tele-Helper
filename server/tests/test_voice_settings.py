@@ -50,6 +50,10 @@ class VoiceWireTests(unittest.TestCase):
         self.assertEqual(setup["session"]["audio"]["output"]["speed"], 0.8)
         self.assertEqual(request["type"], "response.create")
         self.assertEqual(request["response"]["audio"]["output"]["voice"], "ash")
+        instructions = request["response"]["instructions"]
+        self.assertIn("낭독 전용", instructions)
+        self.assertIn("입력문 그대로", instructions)
+        self.assertIn("한국어, 영어, 일본어", instructions)
         played = self.player.return_value.communicate.call_args.args[0]
         self.assertEqual(struct.unpack("<hhhh", played), (-16384, -300, 300, 16000))
         self.player.assert_called_once()

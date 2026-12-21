@@ -18,7 +18,7 @@ from dotenv import dotenv_values
 from tele.services import Services
 from tele.services.common import stream_response
 from tele.services.voice import _wav
-from tele.vision import MODEL, Detector, cell_mark, phone_view, grid_image, mock_camera
+from tele.vision import HEIGHT, MODEL, WIDTH, Detector, cell_mark, guidance_images, guidance_mark, mock_camera, phone_view
 
 
 ROUTES = {
@@ -86,9 +86,21 @@ class Audit:
         expected = (env.get("TELE_DEEP_MODEL") or "gpt-6.2-sol") if self.deep else (
             env.get("TELE_AI_MODEL") or "gpt-6-luna"
         )
-        if payload["model"] != expected or payload["reasoning"]["effort"] != ("high" if self.deep else "low"):
+        parts = payload["input"][-1]["content"]
+        assist = isinstance(parts, list)
+        effort = "high" if self.deep else ("medium" if assist else "low")
+        if payload["model"] != expected or payload["reasoning"]["effort"] != effort:
             self.halt = True
             raise ValueError("unexpected reasoning settings")
+        if assist:
+            images = [part["image_url"] for part in parts if part["type"] == "input_image"]
+            scored = "confidence" in payload["text"]["format"]["schema"]["properties"]
+            if (len(images) != 2 or images[0] == images[1] or
+                    (scored and ("tools" in payload or "tool_choice" in payload)) or
+                    (not scored and payload.get("tool_choice") != "required")):
+                self.halt = True
+                raise ValueError("unexpected screen request")
+            self.current.update(images=2, effort=effort)
         data = stream_response(env, payload, on_event, **kwargs)
         self.current["deep"] = self.deep
         self.account(data, "responses")
@@ -104,12 +116,17 @@ class Audit:
         self.count_tokens(data, route)
         if route == "responses":
             searches = [x for x in data.get("output", []) if x.get("type") == "web_search_call"]
-            self.totals["web_calls"] += len(searches)
+            self.totals["web_calls"] += sum((x.get("action") or {}).get("type") == "search" for x in searches)
             if searches:
-                self.current["web_ok"] = sum(x.get("status") == "completed" for x in searches)
+                self.current["web_ok"] = sum(x.get("status") == "completed" and
+                                             (x.get("action") or {}).get("type") == "search" for x in searches)
 
     def count_tokens(self, data, route):
         usage = data.get("usage") or {}
+        if route == "responses":
+            cached = (usage.get("input_tokens_details") or {}).get("cached_tokens", 0)
+            self.totals["cached_input_tokens"] += cached
+            self.current.update(tokens_in=usage.get("input_tokens"), cached=cached, tokens_out=usage.get("output_tokens"))
         for field in ("input_tokens", "output_tokens"):
             if isinstance(usage.get(field), int):
                 self.totals[route + "_" + field] += usage[field]
@@ -172,7 +189,8 @@ def fixtures(path):
         ("gallery", sparse, (2, 4), (360, 600)),
         ("list", dense, (8, 18), (404, 667)),
     ]:
-        jpeg, grid = grid_image(frame)
+        options = guidance_images(frame, view.original if name == "home" else None)
+        grid = options["grid"]
         col = int(target[0] * grid[0] // frame.shape[1])
         row = int(target[1] * grid[1] // frame.shape[0])
         pos = f"{chr(65 + col)}{row + 1}"
@@ -182,7 +200,7 @@ def fixtures(path):
         emit(fixture=name, grid=grid, target=pos, **detail)
         if grid != shape:
             raise ValueError("unexpected grid")
-        output[name] = ({"image": jpeg, "grid": grid}, pos)
+        output[name] = (options, pos)
     return output
 
 
@@ -272,11 +290,20 @@ def assist(svc, audit, inputs):
         result = prompt(svc, audit, "assist", history, question, **options)
         cell = result["cell"]
         wanted = {"mark": (target,), "optional": ("", target), "none": ("",)}[expected]
-        audit.current.update(cell=cell, allowed=wanted)
+        audit.current.update(cell=cell, vertex=result["vertex"], mode=result["mode"], allowed=wanted)
+        mark = guidance_mark(result, options["grid"], (0, 0, WIDTH, HEIGHT))
+        matches = cell in wanted
+        if mark and mark["type"] == "point":
+            box = cell_mark(target, options["grid"])
+            # 모서리는 둘 이상의 칸이 공유해요.
+            matches = (target in wanted and
+                       box["x"] <= mark["x"] <= box["x"] + box["w"] and
+                       box["y"] <= mark["y"] <= box["y"] + box["h"])
         text = result["text"]
         return {
-            "target": cell in wanted,
-            "valid_mark": not cell or cell_mark(cell, options["grid"]) is not None,
+            "target": matches,
+            "routing": bool(result["sources"]) == bool(audit.current.get("web_ok")),
+            "valid_mark": (mark is None) == (result["mode"] == "none"),
             "ko": korean(text),
             "spoken_no_grid": not re.search(r"[A-H](?:1[0-6]|[1-9])", text),
             "brief": len(text) <= 240,

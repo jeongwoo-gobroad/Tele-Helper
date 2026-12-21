@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 import requests
 
 from tele.services import ServiceError, Services
+from tele.services.assistant import CONFIDENCE_FLOOR
 
 
 QUESTION = [{"role": "user", "content": "도와주세요."}]
@@ -55,16 +56,74 @@ class StreamTest(unittest.TestCase):
     def ask(self, mode="learn", **options):
         return self.service.ask(mode, QUESTION, on_text=self.updates.append, **options)
 
+    def test_direct_answer_streams_at_or_above_the_confidence_threshold(self):
+        result = dict(confidence=CONFIDENCE_FLOOR, text="사진을 눌러 주세요.", mode="cell",
+                      cell="B1", vertex="", color="green", opacity=45)
+        raw = json.dumps(result, ensure_ascii=False)
+        self.serve(message(), *(delta(c) for c in raw), completed(result))
+        answer = self.ask("assist", image=b"one", overlay=b"two")
+        self.assertEqual(answer["confidence"], CONFIDENCE_FLOOR)
+        self.assertEqual(answer["sources"], [])
+        self.assertEqual(self.updates[0], "사")
+        self.assertEqual(self.updates[-1], result["text"])
+        self.send.assert_called_once()
+        payload = json.loads(self.send.call_args.args[0].body)
+        self.assertNotIn("tools", payload)
+        self.assertIn("이 답변이 맞을 확률", payload["instructions"])
+
+    def test_uncertain_answer_is_not_shown_and_new_search_uses_the_same_frame(self):
+        first = dict(confidence=0.33, text="오답입니다.", mode="cell", cell="A1",
+                     vertex="", color="blue", opacity=60)
+        final = dict(text="표시된 그림을 보세요.", mode="point", cell="C2",
+                     vertex="br", color="cyan", opacity=30)
+        item = {"type": "web_search_call", "status": "completed",
+                "action": {"type": "search", "sources": [{"url": "https://example.org/help"}]}}
+        self.send.side_effect = [
+            self.serve(message(), delta(json.dumps(first)), completed(first)),
+            self.serve(sse("response.output_item.done", item=item), message(1),
+                       delta(json.dumps(final), 1), completed(final, before=[item])),
+        ]
+        result = self.ask("assist", image=b"one", overlay=b"two")
+        self.assertEqual(result["text"], final["text"])
+        self.assertEqual(result["cell"], "C2")
+        self.assertEqual(result["confidence"], .33)
+        self.assertEqual(self.updates, ["웹에서 다시 확인하고 있어요…", final["text"]])
+        initial, retry = [json.loads(c.args[0].body) for c in self.send.call_args_list]
+        self.assertNotIn("tools", initial)
+        self.assertEqual(initial["input"], retry["input"])
+        self.assertEqual(retry["tool_choice"], "required")
+        self.assertEqual(initial["model"], "gpt-6-luna")
+        self.assertEqual(retry["model"], initial["model"])
+
+    def test_invalid_score_and_network_errors_do_not_trigger_an_automatic_retry(self):
+        for score in (None, True, "0.95", -1, 1.1):
+            self.send.reset_mock()
+            result = dict(confidence=score, text="안내", mode="none", cell="",
+                          vertex="", color="red", opacity=45)
+            self.serve(message(), delta(json.dumps(result)), completed(result))
+            with self.assertRaises(ServiceError):
+                self.ask("assist", image=b"one", overlay=b"two")
+            self.assertEqual(self.updates, [])
+            self.send.assert_called_once()
+        self.send.reset_mock()
+        self.send.side_effect = requests.Timeout()
+        with self.assertRaises(ServiceError):
+            self.ask("assist", image=b"one", overlay=b"two")
+        self.send.assert_called_once()
+
     def test_utf8_and_json_escapes_split_at_each_byte(self):
         expected = '사진 "열기"\n다음\\문장 𝄞 끝'
-        raw = r'{"text":"사\uc9c4 \"열기\"\n다음\\문장 \ud834\udd1e \u0000끝","cell":"D3"}'
-        result = {"text": expected, "cell": "D3"}
-        body = b": keepalive\r\n\r\n" + message(phase=None)
-        body += b"".join(delta(c) for c in raw) + completed(result)
+        raw = (r'{"text":"사\uc9c4 \"열기\"\n다음\\문장 \ud834\udd1e \u0000끝",'
+               r'"mode":"point","cell":"D3","vertex":"tl","color":"green","opacity":75}')
+        result = {"text": expected, "mode": "point", "cell": "D3",
+                  "vertex": "tl", "color": "green", "opacity": 75}
+        item = {"type": "web_search_call", "status": "completed",
+                "action": {"type": "search", "sources": [{"url": "https://example.org/help"}]}}
+        body = b": keepalive\r\n\r\n" + sse("response.output_item.done", item=item) + message(1, phase=None)
+        body += b"".join(delta(c, 1) for c in raw) + completed(result, before=[item])
         self.serve(*(body[i:i + 1] for i in range(len(body))))
-        answer = self.ask("assist", image=b"example")
-        self.assertEqual(answer["text"], expected)
-        self.assertEqual(answer["cell"], "D3")
+        answer = self.ask("assist", web_required=True, image=b"example", overlay=b"grid")
+        self.assertEqual({key: answer[key] for key in result}, result)
         self.assertEqual(self.updates[0], "사")
         self.assertEqual(self.updates[-1], expected)
         self.assertGreater(len(self.updates), 5)
@@ -78,7 +137,32 @@ class StreamTest(unittest.TestCase):
         self.assertTrue(payload["stream"])
         self.assertFalse(payload["store"])
         self.assertTrue(payload["text"]["format"]["strict"])
-        self.assertNotIn("tools", payload)
+        self.assertEqual(payload["tool_choice"], "required")
+
+    def test_no_guidance_preview_or_mark_for_failed_or_non_search_action(self):
+        result = {"text": "안내", "mode": "cell", "cell": "A1",
+                  "vertex": "", "color": "red", "opacity": 60}
+        for status, action in [("failed", "search"), ("completed", "open_page")]:
+            item = {"type": "web_search_call", "status": status, "action": {
+                "type": action, "sources": [{"url": "https://example.org/help"}],
+            }}
+            self.serve(sse("response.output_item.done", item=item), message(1),
+                       delta('{"text":"안내"', 1), completed(result, before=[item]))
+            with self.assertRaises(ServiceError):
+                self.ask("assist", web_required=True, image=b"example", overlay=b"grid")
+            self.assertEqual(self.updates, [])
+
+    def test_complete_text_does_not_make_an_invalid_point_valid(self):
+        item = {"type": "web_search_call", "status": "completed",
+                "action": {"type": "search", "sources": [{"url": "https://example.org/help"}]}}
+        result = {"text": "버튼을 눌러 보세요.", "mode": "point", "cell": "B3",
+                  "vertex": "", "color": "blue", "opacity": 45}
+        self.serve(sse("response.output_item.done", item=item), message(1),
+                   delta(json.dumps(result), 1), completed(result, before=[item]))
+        with self.assertRaises(ServiceError):
+            self.ask("assist", web_required=True, image=b"example", overlay=b"grid")
+        self.assertTrue(all(result["text"].startswith(t) for t in self.updates))
+        self.send.assert_called_once()
 
     def test_preview_before_completion_ignores_unrelated_items(self):
         def chunks():
@@ -89,13 +173,13 @@ class StreamTest(unittest.TestCase):
             yield delta('{"text":"private"}', 0)
             yield delta('{"text":"Hello', 1)
             self.assertEqual(self.updates, ["Hello"])
-            yield delta('! 안녕하세요."}', 1)
-            self.assertEqual(self.updates, ["Hello", "Hello! 안녕하세요."])
-            yield completed({"text": "Hello! 안녕하세요."})
+            yield delta('!","meaning":"안녕하세요."}', 1)
+            self.assertEqual(self.updates, ["Hello", "Hello!"])
+            yield completed({"text": "Hello!", "meaning": "안녕하세요."})
 
         self.serve().raw.stream.return_value = chunks()
         self.assertEqual(self.ask()["text"], self.updates[-1])
-        self.assertEqual(len(self.updates), 2)
+        self.assertEqual(self.updates, ["Hello", "Hello!", "Hello!\n안녕하세요."])
 
     def test_web_search_only_shows_text_after_source_arrives(self):
         source = {"url": "https://example.org/a", "title": "날씨"}
@@ -210,7 +294,7 @@ class StreamTest(unittest.TestCase):
             with self.subTest(end=type(end).__name__):
                 def chunks():
                     yield message()
-                    yield delta('{"text":"중간 답변')
+                    yield delta('{"text":"Hello')
                     if isinstance(end, Exception):
                         raise end
                     yield end
@@ -221,7 +305,7 @@ class StreamTest(unittest.TestCase):
                 response.raw.stream.return_value = chunks()
                 with self.assertRaises(ServiceError) as failure:
                     self.ask()
-                self.assertEqual(self.updates, ["중간 답변"])
+                self.assertEqual(self.updates, ["Hello"])
                 self.assertNotIn("private", str(failure.exception))
                 self.send.assert_called_once()
                 response.raw.release_conn.assert_called_once()
@@ -229,13 +313,13 @@ class StreamTest(unittest.TestCase):
     def test_only_completed_valid_answers_become_final(self):
         refusal = {"type": "message", "content": [{"type": "refusal", "refusal": "private"}]}
         for end in [
-            completed({"text": "조각"}, status="incomplete"),
-            completed({"text": "다른 말"}), completed({"text": 1}),
-            completed({"text": "조각", "extra": "private"}),
+            completed({"text": "Hello", "meaning": "안녕하세요."}, status="incomplete"),
+            completed({"text": "Hi", "meaning": "안녕하세요."}), completed({"text": 1, "meaning": "안녕하세요."}),
+            completed({"text": "Hello", "meaning": "안녕하세요.", "extra": "private"}),
             sse("response.completed", response={"status": "completed", "output": [refusal]}),
         ]:
             with self.subTest(end=end):
-                self.serve(message(), delta('{"text":"조각'), end)
+                self.serve(message(), delta('{"text":"Hello'), end)
                 with self.assertRaises(ServiceError):
                     self.ask()
         self.serve(completed({"text": "답", "unit": "개"}))
@@ -254,7 +338,7 @@ class StreamTest(unittest.TestCase):
         def cancel(_):
             raise ServiceError("대화가 끝났어요.")
 
-        response = self.serve(message(), delta('{"text":"일부'), completed({"text": "일부"}))
+        response = self.serve(message(), delta('{"text":"Hello'), completed({"text": "Hello", "meaning": "안녕하세요."}))
         with self.assertRaisesRegex(ServiceError, "끝났어요"):
             self.service.ask("learn", QUESTION, on_text=cancel)
         self.send.assert_called_once()

@@ -69,18 +69,23 @@ class ModelRequests(unittest.TestCase):
             self.assertEqual(answer["sources"][0]["url"], expected)
 
     def test_refusal_cannot_fall_back_to_earlier_message(self):
+        earlier = {"text": "earlier", "mode": "cell", "cell": "A1",
+                   "vertex": "", "color": "blue", "opacity": 45}
         self.send.return_value = response({"status": "completed", "output": [
+            {"type": "web_search_call", "status": "completed",
+             "action": {"type": "search", "sources": [{"url": "https://example.org/help"}]}},
             {"type": "message", "content": [
-                {"type": "output_text", "text": json.dumps({"text": "earlier", "cell": "A1"})}]},
+                {"type": "output_text", "text": json.dumps(earlier)}]},
             {"type": "message", "phase": "final_answer",
              "content": [{"type": "refusal", "refusal": "Not enough information."}]},
         ]})
         with self.assertRaises(ServiceError):
-            self.service.ask("assist", [{"role": "user", "content": "도와주세요."}], image=b"jpeg")
+            self.service.ask("assist", [{"role": "user", "content": "도와주세요."}], web_required=True, image=b"jpeg", overlay=b"grid")
         self.send.assert_called_once()
         payload = json.loads(self.send.call_args.args[0].body)
         self.assertEqual(payload["input"][0]["content"][1]["detail"], "high")
-        self.assertNotIn("tools", payload)
+        self.assertEqual(payload["tool_choice"], "required")
+        self.assertEqual(payload["input"][0]["content"][2]["detail"], "high")
 
     def test_recorded_speech_upload(self):
         self.send.return_value = response({"text": "こんにちは。", "languages": [{"code": "ja"}]})

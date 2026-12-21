@@ -1,0 +1,613 @@
+[
+  {
+    "id": "speechapp01",
+    "screen": "kr03",
+    "group": "pronoun",
+    "question": "응, 그거 하려면 뭘 누르면 돼?",
+    "target": [
+      4072,
+      742,
+      4185,
+      857
+    ],
+    "previous": [
+      "추천해 준 식당이 어느 골목에 있는지 보려는데 약도가 너무 작아.",
+      "가게 설명은 잠시 치우고 길이 나온 그림만 화면 가득 보고 싶으신 거죠?"
+    ]
+  },
+  {
+    "id": "speechapp02",
+    "screen": "kr09",
+    "group": "pronoun",
+    "question": "그래, 그걸 어디서 보나?",
+    "target": [
+      663,
+      676,
+      700,
+      711
+    ],
+    "previous": [
+      "오늘 축하 인사를 해 줘야 할 친구가 둘이라는데 누군지 모르겠네.",
+      "오늘이 생신인 두 분 성함부터 확인해 볼까요?"
+    ]
+  },
+  {
+    "id": "speechapp03",
+    "screen": "kr15",
+    "group": "pronoun",
+    "question": "그걸로 바꾸려면 어느 걸 짚어야 해요?",
+    "target": [
+      1289,
+      1365,
+      1401,
+      1446
+    ],
+    "previous": [
+      "식당에 넷이 가기로 했는데 동생이 한 명 더 온대요.",
+      "날짜와 시간은 그대로 두고 사람 수만 한 명 늘리면 되겠네요."
+    ]
+  },
+  {
+    "id": "speechapp04",
+    "screen": "kr07",
+    "group": "pronoun",
+    "question": "맞아요. 그건 어디 눌러서 해요?",
+    "target": [
+      580,
+      189,
+      618,
+      229
+    ],
+    "previous": [
+      "이 방에서 전에 약속 장소를 알려 줬는데 한참 전이라 찾기 힘드네.",
+      "기억나는 낱말을 넣어서 예전에 주고받은 말 중에 찾아볼까요?"
+    ]
+  },
+  {
+    "id": "speechapp05",
+    "screen": "kr10",
+    "group": "pronoun",
+    "question": "네, 그걸로 보려면 뭘 눌러요?",
+    "target": [
+      550,
+      658,
+      586,
+      695
+    ],
+    "previous": [
+      "여기까지 걷긴 멀고, 집 앞에서 빌리는 두 바퀴짜리 타고 가 볼까 해요.",
+      "발로 페달을 밟아서 갈 수 있는 길을 보시려는 거죠?"
+    ]
+  },
+  {
+    "id": "speechapp06",
+    "screen": "and04",
+    "group": "pronoun",
+    "question": "응, 그거 어디 들어가야 돼?",
+    "target": [
+      940,
+      1732,
+      1240,
+      1923
+    ],
+    "previous": [
+      "밖에 있어서 전화를 못 받았는데, 그 사람이 말로 뭘 남겨 놨대.",
+      "상대방이 남긴 말을 들어 보시겠어요?"
+    ]
+  },
+  {
+    "id": "speechapp07",
+    "screen": "and12",
+    "group": "pronoun",
+    "question": "그래요. 그걸 좀 하려면 어디를 눌러요?",
+    "target": [
+      744,
+      3512,
+      1931,
+      3744
+    ],
+    "previous": [
+      "여기 글을 읽어 보고 싶은데 온통 영어예요.",
+      "지금 보고 계신 글을 우리말로 읽고 싶으세요?"
+    ]
+  },
+  {
+    "id": "speechapp08",
+    "screen": "and17",
+    "group": "pronoun",
+    "question": "그거 하려면 뭐부터 눌러?",
+    "target": [
+      524,
+      2580,
+      760,
+      2752
+    ],
+    "previous": [
+      "듣고 싶은 노래가 있는데 제목만 생각나고 부른 사람은 모르겠어.",
+      "기억하시는 노래 제목을 직접 써서 찾아보실까요?"
+    ]
+  },
+  {
+    "id": "speechapp09",
+    "screen": "and05",
+    "group": "pronoun",
+    "question": "응, 그거 한번 해 볼래. 어디지?",
+    "target": [
+      928,
+      1802,
+      1026,
+      1899
+    ],
+    "previous": [
+      "지금 문자를 쓰는 중인데 베란다에 막 핀 꽃도 보여 주고 싶어.",
+      "미리 찍어 두신 게 없으면 여기서 바로 찍으실까요?"
+    ]
+  },
+  {
+    "id": "speechapp10",
+    "screen": "and09",
+    "group": "pronoun",
+    "question": "그래요, 그쪽은 어떻게 봐요?",
+    "target": [
+      584,
+      1652,
+      1200,
+      1808
+    ],
+    "previous": [
+      "아까 일을 몇 가지 시켜 놨는데 아직 덜 된 것들이 궁금해요.",
+      "끝난 건 빼고 지금도 하고 있는 일들만 골라 볼까요?"
+    ]
+  },
+  {
+    "id": "speechapp11",
+    "screen": "and16",
+    "group": "pronoun",
+    "question": "맞아. 그거 어디서 봐?",
+    "target": [
+      263,
+      294,
+      405,
+      388
+    ],
+    "previous": [
+      "내가 영상 새로 올라오면 보려고 따로 신청해 둔 데가 몇 군데 있어.",
+      "그분들이 올린 영상만 한데 모아서 보고 싶으세요?"
+    ]
+  },
+  {
+    "id": "speechapp12",
+    "screen": "ios03",
+    "group": "pronoun",
+    "question": "응, 그거 되게 하려면 어딜 눌러?",
+    "target": [
+      1224,
+      242,
+      1296,
+      316
+    ],
+    "previous": [
+      "여행 가서 찍은 게 수십 장이라 한 장씩 넘기려니 손이 아프네.",
+      "가만히 있어도 사진이 차례차례 나오게 해 볼까요?"
+    ]
+  },
+  {
+    "id": "speechapp13",
+    "screen": "ios11",
+    "group": "pronoun",
+    "question": "그게 좋겠어요. 여기서 뭐 누르면 돼요?",
+    "target": [
+      218,
+      1298,
+      1090,
+      1418
+    ],
+    "previous": [
+      "편지를 쓰는데 자꾸 글자를 이렇게 고치라고 떠서 신경이 쓰여요.",
+      "이번 편지를 다 쓰실 때까지만 그 안내를 잠시 쉬게 할까요?"
+    ]
+  },
+  {
+    "id": "speechapp14",
+    "screen": "ios15",
+    "group": "pronoun",
+    "question": "그래, 그걸로 하려면 뭘 눌러야 하지?",
+    "target": [
+      650,
+      280,
+      886,
+      338
+    ],
+    "previous": [
+      "커피 마실 약속을 달력에 적을 건데, 다녀온 다음에 끝냈다고 표시도 하고 싶어.",
+      "그럼 나중에 마쳤다고 표시할 수 있는 쪽으로 적어 둘까요?"
+    ]
+  },
+  {
+    "id": "speechapp15",
+    "screen": "ios20",
+    "group": "pronoun",
+    "question": "네, 그거 좀 보려면 어디로 가요?",
+    "target": [
+      396,
+      1220,
+      620,
+      1330
+    ],
+    "previous": [
+      "요새 매일 몇 발이나 걷나 재고 있어요. 지난주보다 더 걸었으려나?",
+      "하루하루 걸은 양이 어떻게 달라졌는지 자세히 보시겠어요?"
+    ]
+  },
+  {
+    "id": "speechapp16",
+    "screen": "ios05",
+    "group": "pronoun",
+    "question": "응, 그쪽은 어딜 누르지?",
+    "target": [
+      792,
+      380,
+      944,
+      430
+    ],
+    "previous": [
+      "월드컵 보려고 하는데 내일부터는 어느 나라끼리 붙는지 궁금하네.",
+      "오늘이 지난 뒤에 열릴 경기들을 모아 볼까요?"
+    ]
+  },
+  {
+    "id": "speechapp17",
+    "screen": "ios21",
+    "group": "pronoun",
+    "question": "그래요, 그거 어디서 열어요?",
+    "target": [
+      346,
+      840,
+      960,
+      1170
+    ],
+    "previous": [
+      "어제 보니 잠을 잘 자려면 눈 뜨면서부터 뭘 해야 한다는 글이 있던데요.",
+      "아침에 일어나서부터 챙기면 좋은 습관에 관한 글 말씀이지요?"
+    ]
+  },
+  {
+    "id": "speechapp18",
+    "screen": "kr02",
+    "group": "description",
+    "question": "갈 데를 쭉 적어 놨는데 다녀온 데마다 표시할 수 있게 앞에 조그만 네모를 붙이고 싶어요. 어떻게 해요?",
+    "target": [
+      965,
+      983,
+      997,
+      1017
+    ]
+  },
+  {
+    "id": "speechapp19",
+    "screen": "kr05",
+    "group": "description",
+    "question": "모임방에 말이 한참 밀렸네. 다 읽긴 벅찬데 요점만 쏙 뽑아 주는 거 없나?",
+    "target": [
+      309,
+      490,
+      547,
+      570
+    ]
+  },
+  {
+    "id": "speechapp20",
+    "screen": "kr06",
+    "group": "description",
+    "question": "말이 온 데가 많아서 헷갈리네. 내가 아직 안 열어 본 것들만 모아서 볼 수 없나?",
+    "target": [
+      225,
+      278,
+      383,
+      341
+    ]
+  },
+  {
+    "id": "speechapp21",
+    "screen": "kr16",
+    "group": "description",
+    "question": "아까 사려고 담아만 놓은 게 뭐 뭐였더라? 한데 모아 놓은 데 좀 보여 줘.",
+    "target": [
+      1747,
+      1017,
+      1808,
+      1078
+    ]
+  },
+  {
+    "id": "speechapp22",
+    "screen": "kr25",
+    "group": "description",
+    "question": "달리기 기록 꾸미는 중인데 숫자는 그대로 두고 뒤에 깔린 것만 다른 걸로 바꾸고 싶어요.",
+    "target": [
+      802,
+      190,
+      893,
+      225
+    ]
+  },
+  {
+    "id": "speechapp23",
+    "screen": "kr26",
+    "group": "description",
+    "question": "동네에서 같이 걷고 그러는 데 몇 군데 가입했거든. 내가 들어가 있는 데만 보려면 어디로 가나?",
+    "target": [
+      900,
+      332,
+      995,
+      366
+    ]
+  },
+  {
+    "id": "speechapp24",
+    "screen": "and03",
+    "group": "description",
+    "question": "자꾸 건너편만 비치네. 전화기를 돌리지 않고 내 얼굴이 나오게 하려면 어떻게 해?",
+    "target": [
+      1064,
+      2340,
+      1212,
+      2484
+    ]
+  },
+  {
+    "id": "speechapp25",
+    "screen": "and11",
+    "group": "description",
+    "question": "손주들 사진을 몇 장 골라서 한 장 안에 나란히 붙이고 싶은데, 뭘 쓰면 돼요?",
+    "target": [
+      381,
+      729,
+      695,
+      908
+    ]
+  },
+  {
+    "id": "speechapp26",
+    "screen": "and15",
+    "group": "description",
+    "question": "이 노래 끝날 때까지 기다리지 말고 그 뒤에 나올 걸 지금 바로 듣고 싶어. 어디 눌러?",
+    "target": [
+      864,
+      1420,
+      1024,
+      1584
+    ]
+  },
+  {
+    "id": "speechapp27",
+    "screen": "and18",
+    "group": "description",
+    "question": "옛날 사진을 어제 여기다 넣었거든. 찍은 날 말고, 요 며칠 새 넣은 것만 보려면 어디로 가요?",
+    "target": [
+      56,
+      816,
+      636,
+      984
+    ]
+  },
+  {
+    "id": "speechapp28",
+    "screen": "and19",
+    "group": "description",
+    "question": "사진은 놔두고 저 차에 적힌 번호만 못 알아보게 뭉개고 싶어요. 뭐로 해요?",
+    "target": [
+      362,
+      587,
+      461,
+      704
+    ]
+  },
+  {
+    "id": "speechapp29",
+    "screen": "and20",
+    "group": "description",
+    "question": "이것저것 보느라 여러 장을 열어 놨는데, 안 닫고 그대로 둔 게 뭐가 있나 한눈에 볼 수 있어?",
+    "target": [
+      1525,
+      4325,
+      1819,
+      4581
+    ]
+  },
+  {
+    "id": "speechapp30",
+    "screen": "ios04",
+    "group": "description",
+    "question": "이 식당들을 무슨 기준으로 골랐나 읽고 있는데 글이 뚝 끊겼네. 나머지까지 펴 보려면 어딜 눌러?",
+    "target": [
+      890,
+      1236,
+      972,
+      1276
+    ]
+  },
+  {
+    "id": "speechapp31",
+    "screen": "ios13",
+    "group": "description",
+    "question": "지난 토요일 바닷가에서 찍은 사진 좀 보여 달래요. 이 문자창에서 바로 찾아볼 수 있나요?",
+    "target": [
+      504,
+      1114,
+      828,
+      1178
+    ]
+  },
+  {
+    "id": "speechapp32",
+    "screen": "ios17",
+    "group": "description",
+    "question": "사람 얼굴은 또렷하고 뒤에 보이는 것만 흐릿하게 찍는 거, 어디서 골라요?",
+    "target": [
+      1016,
+      938,
+      1106,
+      986
+    ]
+  },
+  {
+    "id": "speechapp33",
+    "screen": "ios18",
+    "group": "description",
+    "question": "이 구름 사진을 어떻게 고쳐 달라고 글로 써 주고 싶은데 어디다 써요?",
+    "target": [
+      870,
+      852,
+      1092,
+      904
+    ]
+  },
+  {
+    "id": "speechapp34",
+    "screen": "ios14",
+    "group": "description",
+    "question": "식당에서 자리를 잡아 놨다고 편지가 왔는데 너무 길어요. 중요한 얘기만 짧게 뽑아 볼 수 있을까요?",
+    "target": [
+      808,
+      356,
+      976,
+      398
+    ]
+  },
+  {
+    "id": "speechapp35",
+    "screen": "kr08",
+    "group": "clarify",
+    "question": "이 표정들 중에 내가 늘 쓰던 그거 있잖아. 그게 어느 거였지?",
+    "target": null
+  },
+  {
+    "id": "speechapp36",
+    "screen": "kr13",
+    "group": "clarify",
+    "question": "아까 그 집들 좀 보려면 어딜 눌러야 돼요?",
+    "target": null,
+    "previous": [
+      "친구들이랑 밥 먹을 데를 알아보고 있어요.",
+      "여러 가지 추천이 있네요. 어떤 식당을 찾으세요?"
+    ]
+  },
+  {
+    "id": "speechapp37",
+    "screen": "kr20",
+    "group": "clarify",
+    "question": "여기 올라온 사진 중에 아까 본 거 있지? 그거 다시 크게 보려면 어딜 눌러?",
+    "target": null
+  },
+  {
+    "id": "speechapp38",
+    "screen": "kr21",
+    "group": "clarify",
+    "question": "그 글부터 보고 싶은데 어디야?",
+    "target": null,
+    "previous": [
+      "여행 다녀온 얘기가 여기 두 개나 있네.",
+      "어느 쪽 이야기를 먼저 읽어 볼까요?"
+    ]
+  },
+  {
+    "id": "speechapp39",
+    "screen": "kr23",
+    "group": "clarify",
+    "question": "여기 살아 본 사람들이 쓴 것 중에 그 얘기만 골라서 보고 싶은데, 어느 걸 누르나?",
+    "target": null
+  },
+  {
+    "id": "speechapp40",
+    "screen": "and01",
+    "group": "clarify",
+    "question": "전에 그거 좀 바꾸면 좋겠다 그랬잖아. 어디 들어가면 되더라?",
+    "target": null
+  },
+  {
+    "id": "speechapp41",
+    "screen": "and07",
+    "group": "clarify",
+    "question": "여기다 그거 하나 붙여서 보내고 싶은데 뭐부터 누르면 돼요?",
+    "target": null
+  },
+  {
+    "id": "speechapp42",
+    "screen": "and06",
+    "group": "clarify",
+    "question": "이 문자 하나만 따로 좀 해 두고 싶은데, 뭐 누르는 거였지?",
+    "target": null
+  },
+  {
+    "id": "speechapp43",
+    "screen": "and10",
+    "group": "clarify",
+    "question": "응, 그걸로 해 두고 싶은데 뭘 눌러?",
+    "target": null,
+    "previous": [
+      "사진 볼 때 자주 들여다보는 건 맨 앞에 두면 편하겠네.",
+      "어떤 사진 묶음을 앞에 두고 싶으세요?"
+    ]
+  },
+  {
+    "id": "speechapp44",
+    "screen": "and13",
+    "group": "clarify",
+    "question": "바탕에 넣을 사진을 고르려는데 내가 좋아하는 그 종류는 어디 있어요?",
+    "target": null
+  },
+  {
+    "id": "speechapp45",
+    "screen": "and22",
+    "group": "clarify",
+    "question": "저번에 여기서 골라 봤던 그런 영상들만 보려면 어느 쪽으로 가야 해?",
+    "target": null
+  },
+  {
+    "id": "speechapp46",
+    "screen": "and21",
+    "group": "clarify",
+    "question": "새로 열 때마다 보이는 거 있잖아. 그걸 좀 다르게 하려면 뭘 골라야 돼?",
+    "target": null
+  },
+  {
+    "id": "speechapp47",
+    "screen": "ios01",
+    "group": "clarify",
+    "question": "사진을 조금 손보고 싶은데 이 중에 뭘 쓰면 좋겠어요?",
+    "target": null
+  },
+  {
+    "id": "speechapp48",
+    "screen": "ios02",
+    "group": "clarify",
+    "question": "이거 새로 만들어 놨는데 이다음에 그거 하려면 어딜 눌러요?",
+    "target": null
+  },
+  {
+    "id": "speechapp49",
+    "screen": "ios06",
+    "group": "clarify",
+    "question": "아까 그거 한번 해 보려면 어딜 눌러?",
+    "target": null,
+    "previous": [
+      "운동하는 게 여러 가지가 있네. 나도 하나 따라 해 볼까?",
+      "어떤 운동을 해 보고 싶으세요?"
+    ]
+  },
+  {
+    "id": "speechapp50",
+    "screen": "ios12",
+    "group": "clarify",
+    "question": "친구가 부탁한 걸 잊어버리지 않게 좀 남겨 두려는데, 여기 있는 두 가지 중에 뭐로 하지?",
+    "target": null
+  },
+  {
+    "id": "speechapp51",
+    "screen": "ios22",
+    "group": "clarify",
+    "question": "운동할 때 쓰는 거, 저번에 봤던 그거 다시 보려면 어디로 들어가야 돼요?",
+    "target": null
+  }
+]

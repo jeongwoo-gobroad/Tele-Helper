@@ -46,7 +46,7 @@ class DeepOptionTest(unittest.TestCase):
                 self.assertFalse(self.w.deep.isChecked())
                 self.assertEqual(self.w.size(), QSize(720, 1280))
                 options = self.w.page.findChildren(QCheckBox)
-                self.assertEqual(len(options), 2 if mode == "chat" else 1)
+                self.assertEqual(len(options), 2 if mode in ("chat", "learn") else 1)
                 previous = self.w.record
                 for box in sorted(options, key=lambda item: item.x()):
                     self.assertEqual(box.height(), self.w.record.height())
@@ -132,21 +132,27 @@ class DeepOptionTest(unittest.TestCase):
             self.assertFalse(self.w.deep_prompt.isVisible())
 
     def test_lesson_can_select_before_first_reply_and_change_later(self):
-        for item in ("learn", "영어", "초급", "deep", "식당 주문"):
+        for item in ("learn", "영어", "초급", "deep", "web-reference", "식당 주문"):
             self.tap(item)
         self.assertEqual(self.backend.calls[-1], ("learn", {
             "language": "영어", "level": "초급", "situation": "식당 주문", "deep": True,
+            "practice": "study", "web_required": True,
         }))
         self.assertIn(WARNING, self.w.pending.message.text())
+        self.assertIn("웹에서", self.w.pending.message.text())
         self.reply()
         self.assertTrue(self.w.deep.isChecked())
+        self.assertTrue(self.w.web_reference.isChecked())
         self.tap("deep")
         self.record("Coffee, please.")
         self.tap("send")
-        self.assertEqual(self.backend.calls[-1], ("send", {"text": "Coffee, please.", "deep": False}))
+        self.assertEqual(self.backend.calls[-1], ("send", {
+            "text": "Coffee, please.", "deep": False, "web_required": True,
+        }))
         self.assertNotIn(WARNING, self.w.pending.message.text())
         self.tap("back")
         self.assertFalse(self.w.deep.isChecked())
+        self.assertFalse(self.w.web_reference.isChecked())
 
     def test_threshold_bounds_and_disabled_suggestions(self):
         self.tap("settings")

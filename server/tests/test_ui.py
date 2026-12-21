@@ -23,6 +23,7 @@ class Backend(QObject):
     changed = pyqtSignal(str, dict)
     frame = pyqtSignal(object)
     mock = True
+    assist_search = False
 
     def __init__(self):
         super().__init__()
@@ -114,6 +115,8 @@ class WindowTest(unittest.TestCase):
 
     def test_assist_transcription_retry_feedback_and_error(self):
         self.tap("assist")
+        self.assertIn("인터넷 검색 없이 연습해요.", " ".join(self.labels()))
+        self.assertIn("비밀번호와 인증번호는 가려 주세요.", " ".join(self.labels()))
         self.assertTrue(all(not button.isVisible() for button in self.w.controls))
         self.record("처음 말한 내용")
         self.record("사진을 보고 싶어요")
@@ -124,6 +127,7 @@ class WindowTest(unittest.TestCase):
         self.assertNotIn("send", [op for op, _ in self.backend.calls])
         self.tap("send")
         self.assertEqual(self.backend.calls[-1], ("send", {"text": "사진을 보고 싶어요", "deep": False}))
+        self.assertNotIn("웹에서", self.w.pending.message.text())
         self.assertFalse(self.w.record.isEnabled())
         self.backend.changed.emit("reply", {"text": "왼쪽을 누르세요.", "cell": "B3"})
         self.assertIn("AI  ·  B3 칸", self.labels())
@@ -248,6 +252,105 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(first.detail.isVisible())
         self.assertEqual(first.toggle.accessibleName(), "QR코드 표시하기")
 
+    def test_assist_optional_web_sources_and_large_qr(self):
+        self.backend.assist_search = True
+        self.backend.changed.emit("settings", {"font": 120, "theme": "dark"})
+        self.tap("assist")
+        self.assertIn("필요하면 인터넷 자료도 확인해요.", " ".join(self.labels()))
+        self.assertIn("비밀번호와 인증번호는 가려 주세요.", " ".join(self.labels()))
+        self.assertIsNone(self.w.web_reference)
+        frame = QImage(200, 400, QImage.Format.Format_RGB32)
+        frame.fill(Qt.GlobalColor.white)
+        self.backend.frame.emit(frame)
+        self.record("화면이 어두워요.")
+        self.tap("send")
+        self.assertNotIn("웹에서", self.w.pending.message.text())
+        self.backend.changed.emit("partial", {"text": "웹에서 다시 확인하고 있어요…"})
+        self.assertIn("웹에서", self.w.pending.message.text())
+        for step, cell in enumerate(("B3", "A2"), start=1):
+            if step == 2:
+                self.tap("deep")
+                self.tap("했어요")
+                self.assertNotIn("웹에서", self.w.pending.message.text())
+                self.assertIn("고성능 모델", self.w.pending.message.text())
+                self.assertFalse(card.toggle.isEnabled())
+            bubble = self.w.pending
+            self.backend.changed.emit("reply", {
+                "text": "화면의 네모 안을 눌러 보세요.", "cell": cell,
+                "sources": [{"title": f"화면 밝기 {step}", "url": f"https://example.org/{step}"}],
+            })
+            QTest.qWait(70)
+            self.assertEqual(bubble.author.text(), f"AI  ·  {cell} 칸  ·  웹 참고")
+            feed = self.w.feed
+            bar = feed.verticalScrollBar()
+            self.assertLessEqual(bar.value(), bubble.y())
+            self.assertLess(bubble.y(), bar.value() + feed.viewport().height())
+            cards = feed.findChildren(SourceCard)
+            self.assertEqual(len(cards), step)
+            card = cards[-1]
+            self.assertEqual(card.code.payload, f"https://example.org/{step}".encode())
+            self.assertFalse(card.detail.isVisible())
+            feed.ensureWidgetVisible(card.toggle, 0, 0)
+            position = bar.value()
+            calls = self.backend.calls.copy()
+            self.expand_source(card)
+            self.assertFalse(self.w.preview.isVisible())
+            self.assertIn(f"화면 밝기 {step}", self.labels())
+            self.assertGreater(card.image.width(), 460)
+            top = card.image.mapTo(self.w, QPoint()).y()
+            self.assertGreaterEqual(top, 0)
+            self.assertLessEqual(top + card.image.height(), self.w.date.mapTo(self.w, QPoint()).y())
+            self.assertEqual(self.w.size(), QSize(720, 1280))
+            self.tap("back" if step == 1 else "close-source")
+            self.assertEqual(self.w.mode, "assist")
+            self.assertEqual(self.backend.calls, calls)
+            self.assertEqual(bar.value(), position)
+            self.assertTrue(self.w.preview.isVisible())
+            self.assertFalse(card.detail.isVisible())
+            self.assertIsNone(self.w.source_card)
+        self.tap("record")
+        self.assertFalse(card.toggle.isEnabled())
+        self.tap("record")
+        self.backend.changed.emit("error", {"text": "다시 말씀해 주세요."})
+        self.assertTrue(card.toggle.isEnabled())
+        self.tap("source-qr")
+        self.assertIs(self.w.source_card, cards[0])
+        self.tap("home")
+        self.assertIsNone(self.w.source_card)
+        self.assertFalse(self.w.assist_search)
+        self.assertEqual(self.backend.calls[-1], ("leave", {}))
+        self.tap("chat")
+        self.record("다음 질문")
+        self.tap("send")
+        self.assertNotIn("웹에서", self.w.pending.message.text())
+        self.assertFalse(self.w.feed.findChildren(SourceCard))
+        self.tap("home")
+        for name in ("learn", "일본어", "초급", "호텔 체크인"):
+            self.tap(name)
+        self.assertNotIn("웹에서", self.w.pending.message.text())
+        self.assertFalse(self.w.feed.findChildren(SourceCard))
+
+    def test_assist_history_shows_steps_with_sources(self):
+        self.tap("history")
+        self.w._detail({
+            "mode": "assist", "title": "밝기 조절", "summary": "화면을 밝게 바꿨어요.",
+            "messages": [
+                {"role": "assistant", "content": "설정을 누르세요.", "cell": "A3",
+                 "sources": [{"title": "설정", "url": "https://example.org/settings"}]},
+                {"role": "user", "content": "했어요."},
+                {"role": "assistant", "content": "화면을 누르세요.", "cell": "C1",
+                 "sources": [{"title": "화면", "url": "https://example.org/screen"}]},
+            ],
+        })
+        self.assertIn("AI  ·  A3 칸  ·  웹 참고", self.labels())
+        self.assertIn("AI  ·  C1 칸  ·  웹 참고", self.labels())
+        first, second = self.w.page.findChildren(SourceCard)
+        self.assertFalse(first.started)
+        self.expand_source(second)
+        self.assertTrue(self.w.feed.isVisible())
+        self.assertEqual(second.code.payload, b"https://example.org/screen")
+        self.assertIsNone(self.w.source_card)
+
     def test_too_long_source_does_not_render_partial_address(self):
         self.tap("chat")
         self.backend.changed.emit("reply", {"text": "자료입니다.", "sources": [
@@ -301,12 +404,8 @@ class WindowTest(unittest.TestCase):
         self.tap("chat")
         self.assertFalse(self.w.web_reference.isChecked())
         self.tap("home")
-        for name in ("reserve", "assist", "learn"):
+        for name in ("reserve", "assist"):
             self.tap(name)
-            if name == "learn":
-                self.tap("영어")
-                self.tap("초급")
-                self.tap("식당 주문")
             self.assertIsNone(self.w.page.findChild(QCheckBox, "web-reference"))
             self.tap("home")
 
@@ -343,6 +442,24 @@ class WindowTest(unittest.TestCase):
         self.backend.changed.emit("partial", {"text": "늦은 조각"})
         self.assertNotIn("늦은 조각", self.labels())
 
+    def test_short_guidance_remains_readable_when_lines_wrap(self):
+        self.tap("assist")
+        frame = QImage(200, 400, QImage.Format.Format_RGB32)
+        frame.fill(Qt.GlobalColor.white)
+        self.backend.frame.emit(frame)
+        self.record("아까 그거 보려면 어느 거예요?")
+        self.tap("send")
+        bubble = self.w.pending
+        QTest.qWait(80)
+        reply = "사진을 고치는 기능은 포토 어시스트입니다. 그 글자를 눌러 보세요."
+        self.backend.changed.emit("partial", {"text": reply})
+        QTest.qWait(80)
+        self.backend.changed.emit("reply", {"text": reply, "cell": "C6"})
+        QTest.qWait(80)
+        top = bubble.y() - self.w.feed.verticalScrollBar().value()
+        self.assertGreaterEqual(top, 0)
+        self.assertLessEqual(top + bubble.height(), self.w.feed.viewport().height())
+
     def test_stream_preserves_manual_scroll_and_clears_incomplete_reply(self):
         self.tap("assist")
         frame = QImage(200, 400, QImage.Format.Format_RGB32)
@@ -351,9 +468,13 @@ class WindowTest(unittest.TestCase):
         self.record("사진을 볼래요.")
         self.tap("send")
         self.backend.changed.emit("partial", {"text": "사진을 보는 방법입니다. " * 24})
-        QTest.qWait(80)
         bar = self.w.feed.verticalScrollBar()
-        self.assertGreater(bar.maximum(), 0)
+        # 첫 답변이 실제로 스크롤된 다음 손으로 위로 올리는 동작을 재현해요.
+        for _ in range(75):
+            if bar.value() > 0 and not self.w.feed.jump.isActive():
+                break
+            QTest.qWait(20)
+        self.assertGreater(bar.value(), 0)
         self.assertLessEqual(bar.value(), self.w.pending.y())
         bar.setValue(0)
         self.backend.changed.emit("partial", {"text": "사진을 보는 방법입니다. " * 25})
@@ -384,12 +505,121 @@ class WindowTest(unittest.TestCase):
             self.tap("식당 주문")
             self.assertEqual(self.backend.calls[-1], ("learn", {
                 "language": language, "level": level, "situation": "식당 주문", "deep": False,
+                "practice": "study", "web_required": False,
             }))
+            self.assertTrue(self.w.web_reference.isVisible())
+            self.assertIsNone(self.w.page.findChild(QAbstractButton, "review"))
             self.tap("back")
             self.assertEqual(self.w.step, "situation")
             self.tap("back")
             self.assertEqual(self.w.step, "level")
             self.tap("home")
+
+    def test_conversation_review_after_a_spoken_turn_and_retry(self):
+        def button(name):
+            return self.w.page.findChild(QAbstractButton, name)
+
+        self.backend.changed.emit("settings", {"font": 120})
+        for language, theme in (("일본어", "dark"), ("영어", "light")):
+            with self.subTest(language=language):
+                self.backend.changed.emit("settings", {"theme": theme})
+                self.tap("learn")
+                self.assertTrue(button("study").isChecked())
+                self.tap("conversation")
+                self.assertTrue(button("conversation").isChecked())
+                self.assertFalse(button("study").isChecked())
+                self.tap(language)
+                self.tap("back")
+                self.assertTrue(button("conversation").isChecked())
+                for name in (language, "초급", "web-reference", "호텔 체크인"):
+                    self.tap(name)
+                self.assertEqual(self.backend.calls[-1], ("learn", {
+                    "language": language, "level": "초급", "situation": "호텔 체크인",
+                    "practice": "conversation", "deep": False, "web_required": True,
+                }))
+                self.assertIn("웹에서", self.w.pending.message.text())
+                self.assertFalse(button("review").isEnabled())
+                self.backend.changed.emit("reply", {
+                    "text": "Hello!", "sources": [{"url": "https://example.org", "title": "참고 자료"}],
+                })
+                self.assertIn("AI  ·  웹 참고", self.labels())
+                self.assertFalse(button("review").isEnabled())
+                self.assertTrue(button("web-reference").isChecked())
+                self.tap("source-qr")
+                self.assertTrue(self.w.feed.findChild(SourceCard).detail.isVisible())
+                self.tap("source-qr")
+                self.record("Hello.")
+                self.assertFalse(button("review").isVisible())
+                self.tap("web-reference")
+                self.tap("send")
+                self.assertEqual(self.backend.calls[-1], ("send", {
+                    "text": "Hello.", "web_required": False, "deep": False,
+                }))
+                self.assertFalse(button("review").isEnabled())
+                self.backend.changed.emit("reply", {"text": "Welcome!"})
+                self.tap("review")
+                self.assertEqual(self.backend.calls[-1], ("review", {}))
+                self.assertIn("한국어 리뷰", self.w.pending.message.text())
+                self.assertFalse(button("record").isEnabled())
+                self.assertFalse(button("review").isEnabled())
+                self.backend.changed.emit("error", {"text": "다시 시도해 주세요."})
+                self.assertIn("Welcome!", self.labels())
+                self.assertTrue(button("record").isEnabled())
+                self.assertIsNone(self.w.pending)
+                self.tap("review")
+                self.backend.changed.emit("review", {"text": "인사를 잘하셨어요."})
+                self.assertIn("한국어 리뷰", self.labels())
+                self.assertIn("인사를 잘하셨어요.", self.labels())
+                self.assertFalse(self.w.wait_timer.isActive())
+                self.assertFalse(self.w.busy)
+                for name in ("record", "web-reference", "deep", "send", "review"):
+                    self.assertFalse(button(name).isVisible())
+                self.assertEqual(self.w.size(), QSize(720, 1280))
+                self.tap("another-lesson")
+                self.assertEqual(self.w.step, "situation")
+                self.assertFalse(button("web-reference").isChecked())
+                self.assertEqual(self.backend.calls[-2:], [("leave", {}), ("enter", {"mode": "learn"})])
+                self.tap("home")
+
+    def test_conversation_history_keeps_one_review_and_search_sources(self):
+        self.tap("history")
+        review = "인사를 잘하셨어요."
+        self.w._detail({
+            "mode": "learn", "title": "호텔에서 인사하기", "summary": review,
+            "messages": [
+                {"role": "assistant", "content": "Hello!", "sources": [{"url": "https://example.org"}]},
+                {"role": "user", "content": "Hello."},
+                {"role": "assistant", "review": True, "content": review},
+            ],
+        })
+        labels = self.labels()
+        self.assertIn("호텔에서 인사하기", labels)
+        self.assertIn("AI  ·  웹 참고", labels)
+        self.assertIsNotNone(self.w.feed.findChild(SourceCard))
+        self.assertIn("한국어 리뷰", labels)
+        self.assertEqual(labels.count(review), 1)
+
+    def test_back_during_review_cancels_wait_and_ignores_late_feedback(self):
+        for name in ("learn", "conversation", "영어", "하", "식당 주문"):
+            self.tap(name)
+        self.backend.changed.emit("reply", {"text": "What would you like?"})
+        self.record("Water, please.")
+        self.tap("send")
+        self.backend.changed.emit("reply", {"text": "Here you are."})
+        self.tap("review")
+        self.assertTrue(self.w.wait_timer.isActive())
+        self.tap("back")
+        self.assertFalse(self.w.wait_timer.isActive())
+        self.assertEqual(self.w.step, "situation")
+        self.backend.changed.emit("review", {"text": "지난 회화의 리뷰"})
+        self.assertNotIn("지난 회화의 리뷰", self.labels())
+        self.tap("back")
+        self.tap("back")
+        self.tap("study")
+        for name in ("영어", "하", "길 묻기"):
+            self.tap(name)
+        self.assertEqual(self.backend.calls[-1][1]["practice"], "study")
+        self.assertIsNone(self.w.review_button)
 
     def test_lesson_header_flags_and_stream(self):
         self.backend.changed.emit("settings", {"font": 120, "theme": "dark"})
