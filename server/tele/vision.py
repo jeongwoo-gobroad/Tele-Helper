@@ -1,0 +1,271 @@
+"""Camera, on-device phone detection and a common coordinate system for both guides."""
+
+import hashlib
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from .services import ServiceError
+
+MODEL = Path(__file__).resolve().parents[1] / "models/yolo9_t.onnx"
+DIGEST = "628cc6f139903089e49ef84955b1b343c459cc1a2baf431a950bf98b070c733a"
+MODEL_URL = "https://huggingface.co/LibreYOLO/libreyolo-web/resolve/4421dab86a8a00005a8ed349cf388234f5e3c4b1/yolo9_t.onnx"
+WIDTH, HEIGHT = 480, 960
+ALIGN = "휴대전화를 거치대 가운데에 놓고 다시 시도해 주세요."
+
+
+def mock_camera():
+    from PIL import Image, ImageDraw, ImageFont
+
+    # 설계의 122.31 × 212.45 mm 촬영 범위 안에 83 × 168 mm 폰을 놓아요.
+    image = Image.new("RGB", (734, 1274), "#cad3dc")
+    draw = ImageDraw.Draw(image)
+    box = (118, 133, 616, 1141)
+    draw.rounded_rectangle(box, 58, "#182236", "#78818e", 5)
+    draw.rounded_rectangle((133, 151, 601, 1123), 44, "#f3f7ff")
+    draw.rounded_rectangle((328, 160, 406, 179), 10, "#172036")
+    candidates = [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "C:/Windows/Fonts/malgun.ttf",
+    ]
+    family = next((p for p in candidates if Path(p).exists()), None)
+
+    def label(x, y, text, size, color="#1c304d"):
+        font = (
+            ImageFont.truetype(family, size, index=int(family.endswith(".ttc")))
+            if family
+            else ImageFont.load_default()
+        )
+        draw.text((x, y), text, font=font, fill=color, anchor="mm")
+
+    label(367, 280, "10:08", 74)
+    label(367, 356, "연습용 휴대전화", 25, "#2458a7")
+    apps = [
+        ("전화", "#219263"),
+        ("메시지", "#3271dd"),
+        ("사진", "#c14d77"),
+        ("설정", "#657897"),
+        ("시계", "#185987"),
+        ("지도", "#358e97"),
+        ("날씨", "#408ace"),
+        ("연락처", "#b65d22"),
+        ("메모", "#ac7214"),
+    ]
+    for i, (name, color) in enumerate(apps):
+        x, y = 197 + 170 * (i % 3), 450 + 210 * (i // 3)
+        draw.rounded_rectangle((x - 48, y - 48, x + 48, y + 48), 26, color)
+        if i == 2:
+            draw.ellipse((x + 7, y - 28, x + 22, y - 13), fill="white")
+            draw.polygon(
+                [
+                    (x - 31, y + 21),
+                    (x - 7, y - 11),
+                    (x + 5, y + 3),
+                    (x + 17, y - 5),
+                    (x + 32, y + 21),
+                ],
+                fill="white",
+            )
+        elif i == 1:
+            draw.rounded_rectangle((x - 28, y - 21, x + 28, y + 17), 10, "white")
+            draw.polygon(
+                [(x - 14, y + 15), (x - 14, y + 27), (x - 1, y + 15)], fill="white"
+            )
+        else:
+            label(x, y - 1, name[0], 39, "white")
+        label(x, y + 78, name, 26)
+    draw.rounded_rectangle((292, 1084, 442, 1092), 4, "#36435b")
+    return cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR), box
+
+
+class Detector:
+    def __init__(self, path=MODEL):
+        if hashlib.sha256(path.read_bytes()).hexdigest() != DIGEST:
+            raise ValueError("unexpected detector weights")
+        self.net = cv2.dnn.readNetFromONNX(str(path))
+
+    def locate(self, frame):
+        # 가까운 거치대에서는 휴대전화가 프레임을 거의 채워요.
+        for size in (640, 224):
+            box = self._detect(frame, size)
+            if box is not None:
+                return box
+        return None
+
+    def _detect(self, frame, size):
+        h, w = frame.shape[:2]
+        scale = size / max(h, w)
+        rw, rh = round(w * scale), round(h * scale)
+        x, y = (640 - rw) // 2, (640 - rh) // 2
+        border = np.median(frame[:8, ::16], axis=(0, 1)) if size < 640 else 114
+        canvas = np.full((640, 640, 3), border, np.uint8)
+        canvas[y : y + rh, x : x + rw] = cv2.resize(
+            frame, (rw, rh), interpolation=cv2.INTER_AREA
+        )
+        self.net.setInput(cv2.dnn.blobFromImage(canvas, 1 / 255, swapRB=True))
+        pred = self.net.forward()[0]
+        scores = pred[4 + 67]  # COCO cell phone
+        for i in np.argsort(-scores)[:30]:
+            if scores[i] < 0.25:
+                break
+            a, b, c, d = (pred[:4, i] - [x, y, x, y]) / scale
+            if (
+                0.34 < (c - a) / max(1, d - b) < 0.70
+                and 0.52 * h < d - b < 0.99 * h
+                and 0 <= a < w / 2 < c <= w
+                and 0 <= b < h / 2 < d <= h
+            ):
+                return np.array([a, b, c, d])
+        return None
+
+
+def crop(frame, box):
+    x1, y1, x2, y2 = map(round, box)
+    roi = frame[y1:y2, x1:x2]
+    if roi.size == 0:
+        raise ServiceError(ALIGN)
+    # 여백에는 카메라 주변 대신 단색을 넣어요.
+    out = np.full((HEIGHT, WIDTH, 3), (240, 235, 228), np.uint8)
+    scale = min((WIDTH - 24) / roi.shape[1], (HEIGHT - 48) / roi.shape[0])
+    w, h = round(roi.shape[1] * scale), round(roi.shape[0] * scale)
+    x, y = (WIDTH - w) // 2, (HEIGHT - h) // 2
+    out[y : y + h, x : x + w] = cv2.resize(roi, (w, h), interpolation=cv2.INTER_AREA)
+    return out
+
+
+def grid_image(frame):
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    edges = cv2.Canny(gray, 60, 140)
+    density = cv2.countNonZero(edges) / edges.size
+    cols = 8 if density > 0.065 else 4 if density > 0.018 else 2
+    rows = cols * 2
+    layer = frame.copy()
+    step = WIDTH // cols
+    for y in range(rows):
+        for x in range(cols):
+            a, b = x * step, y * step
+            cv2.rectangle(layer, (a, b), (a + step, b + step), (183, 82, 5), 2)
+            cv2.rectangle(layer, (a + 1, b + 1), (a + 31, b + 18), (125, 48, 0), -1)
+            cv2.putText(
+                layer,
+                chr(x + 65) + str(y + 1),
+                (a + 3, b + 14),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.39,
+                (255, 255, 255),
+                1,
+                cv2.LINE_AA,
+            )
+    return cv2.imencode(".jpg", layer, [cv2.IMWRITE_JPEG_QUALITY, 91])[1].tobytes(), (
+        cols,
+        rows,
+    )
+
+
+def cell_mark(cell, grid):
+    if not cell:
+        return None
+    cols, rows = grid
+    x, y = ord(cell[0]) - 65, int(cell[1:]) - 1
+    if not (0 <= x < cols and 0 <= y < rows):
+        return None
+    return dict(type="box", x=x / cols, y=y / rows, w=1 / cols, h=1 / rows)
+
+
+def annotated(frame, mark):
+    if not mark:
+        return frame
+    image = frame.copy()
+    x, y = round(WIDTH * mark["x"]), round(HEIGHT * mark["y"])
+    for color, stroke in [((255, 255, 255), 12), ((32, 52, 240), 7)]:
+        if mark["type"] == "point":
+            cv2.circle(image, (x, y), 30, color, stroke, cv2.LINE_AA)
+        else:
+            end = (
+                min(WIDTH - 4, x + round(WIDTH * mark["w"])),
+                min(HEIGHT - 4, y + round(HEIGHT * mark["h"])),
+            )
+            cv2.rectangle(
+                image, (max(4, x), max(4, y)), end, color, stroke, cv2.LINE_AA
+            )
+    return image
+
+
+class Camera:
+    def __init__(self, mock, error):
+        self.mock = mock
+        self.error = error
+        self.latest = None
+        self.mark = None
+        self.closed = threading.Event()
+        self._detector = ThreadPoolExecutor(max_workers=1)
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _run(self):
+        camera = None
+        try:
+            if self.mock:
+                frame, box = mock_camera()
+                detected = Detector().locate(frame) if MODEL.exists() else None
+                if not self.closed.is_set():
+                    self.latest = crop(frame, box if detected is None else detected)
+                return
+            from picamera2 import Picamera2
+
+            net = Detector()
+            camera = Picamera2()
+            camera.configure(
+                camera.create_video_configuration(
+                    main={"size": (1536, 864), "format": "RGB888"}, buffer_count=3
+                )
+            )
+            camera.start()
+            rotate = int(os.getenv("TELE_ROTATION", "90"))
+            turn = {
+                90: cv2.ROTATE_90_CLOCKWISE,
+                270: cv2.ROTATE_90_COUNTERCLOCKWISE,
+                180: cv2.ROTATE_180,
+            }
+            angle = turn.get(rotate)
+            tracked = None
+            check = None
+            while not self.closed.is_set():
+                frame = camera.capture_array()
+                if angle is not None:
+                    frame = cv2.rotate(frame, angle)
+                if check is None or check.done():
+                    if check is not None:
+                        found = check.result()
+                        if found is None:
+                            tracked = self.latest = self.mark = None
+                        elif tracked is None or np.max(abs(found - tracked)) > 40:
+                            tracked = found
+                        else:
+                            tracked = tracked * 0.65 + found * 0.35
+                    check = self._detector.submit(net.locate, frame)
+                if tracked is not None:
+                    self.latest = crop(frame, tracked)
+                self.closed.wait(0.035)
+        except Exception:
+            self.latest = None
+            if not self.closed.is_set():
+                self.error("카메라 연결과 전화기 인식 파일을 확인해 주세요.")
+        finally:
+            if camera:
+                camera.close()
+
+    def snapshot(self):
+        if self.latest is None:
+            raise ServiceError(ALIGN)
+        return grid_image(self.latest)
+
+    def close(self):
+        self.closed.set()
+        self.latest = None
+        self.mark = None
+        self._detector.shutdown(wait=False, cancel_futures=True)

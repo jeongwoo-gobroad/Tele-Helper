@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Tele Helper
+Type=Application
+Exec=systemctl --user start tele-helper.service
+Terminal=false
+X-GNOME-Autostart-enabled=true

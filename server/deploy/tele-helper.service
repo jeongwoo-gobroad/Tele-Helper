@@ -1,0 +1,17 @@
+[Unit]
+Description=Tele Helper touchscreen
+After=pipewire.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/tele
+Environment=QT_QPA_PLATFORM=wayland
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=TELE_ALLOW_SHUTDOWN=1
+ExecStart=/usr/bin/python3 -m tele
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=default.target

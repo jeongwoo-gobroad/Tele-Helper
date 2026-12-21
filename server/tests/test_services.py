@@ -1,0 +1,258 @@
+"""No external API, SSH connection, mail, microphone or speaker is used here."""
+
+import base64
+import io
+import json
+import sys
+import tempfile
+import unittest
+import wave
+from email import message_from_bytes, policy
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import requests
+
+from tele.services import ServiceError, Services, authorize, gmail, setup_mail
+
+
+QUESTION = [{"role": "user", "content": "어디를 눌러요?"}]
+MAIL = {"TELE_GMAIL_FROM": "parent@example.com", "TELE_GMAIL_TO": "family@example.com"}
+
+
+def reply(result, annotations=None):
+    message = {"type": "message", "content": [{
+        "type": "output_text", "text": json.dumps(result), "annotations": annotations or [],
+    }]}
+    return {"status": "completed", "output": [message]}
+
+
+class AssistantTest(unittest.TestCase):
+    @patch("requests.request", side_effect=AssertionError("Network used in offline mode"))
+    def test_offline(self, _):
+        service = Services({"TELE_OFFLINE": "1"})
+        self.assertEqual(service.ask("assist", QUESTION, image=b"fake", grid=(2, 4))["cell"], "B3")
+        self.assertEqual(len(service.ask("chat", QUESTION)["chart"]), 2)
+        for language in ("영어", "일본어"):
+            for level in ("중", "하", "초급"):
+                for situation in ("공항 수속", "인사하기", "식당 주문", "길 묻기",
+                                  "물건 사기", "호텔 체크인", "병원 방문", "취미 이야기"):
+                    result = service.ask("learn", QUESTION, language=language, level=level, situation=situation)
+                    self.assertIn(situation, result["text"])
+        self.assertIn("연습", service.summary("chat", QUESTION)["title"])
+        with self.assertRaises(ServiceError):
+            service.reserve("사진", "5시")
+
+    @patch("tele.services.assistant.openai")
+    def test_only_current_assistance_image_and_valid_grid(self, send):
+        service = Services({})
+        transcript = [{"role": "system", "content": "skip me"}, *QUESTION]
+        for grid, last in [((2, 4), "B4"), ((4, 8), "D8"), ((8, 16), "H16")]:
+            send.return_value = reply({"text": "오른쪽이에요.", "cell": last})
+            result = service.ask("assist", transcript, image=b"jpeg", grid=grid)
+            self.assertEqual(result["cell"], last)
+            payload = send.call_args.kwargs["json"]
+            self.assertIn("전사문", payload["instructions"])
+            self.assertIn("어르신", payload["instructions"])
+            self.assertEqual(payload["model"], "gpt-6-luna")
+            self.assertFalse(payload["store"])
+            self.assertNotIn("tools", payload)
+            self.assertEqual(len(payload["input"]), 1)
+            self.assertTrue(payload["input"][-1]["content"][1]["image_url"].startswith("data:image/jpeg;"))
+            self.assertEqual(transcript[-1]["content"], "어디를 눌러요?")
+        self.assertEqual(service.ask("assist", QUESTION, image=b"jpeg", grid=(4, 8))["cell"], "")
+        for args in [{}, {"image": b"x", "grid": (1, 1)}]:
+            with self.assertRaises(ServiceError):
+                service.ask("assist", QUESTION, **args)
+
+    @patch("tele.services.assistant.openai")
+    def test_chat_citations_and_numeric_chart(self, send):
+        points = [{"label": "사과", "value": 12}, {"label": "배", "value": 15}]
+        send.return_value = reply({"text": "배가 많아요.", "chart": points, "unit": "개"}, [
+            {"type": "url_citation", "title": "기사", "url": "https://example.org/fruit"},
+            {"type": "url_citation", "url": "javascript:alert(1)"},
+            {"type": "url_citation", "url": "file:///tmp/private"},
+        ])
+        service = Services({})
+        result = service.ask("chat", QUESTION, image=b"never sent")
+        self.assertEqual(result["chart"], points)
+        self.assertEqual(result["sources"], [{"title": "기사", "url": "https://example.org/fruit"}])
+        payload = send.call_args.kwargs["json"]
+        self.assertEqual(payload["tools"][0]["type"], "web_search")
+        self.assertEqual(payload["input"], QUESTION)
+        points[0]["value"] = float("inf")
+        send.return_value = reply({"text": "질문이에요.", "chart": points, "unit": "개"})
+        self.assertFalse(service.ask("chat", QUESTION)["chart"])
+        send.return_value["output"].append({"type": "web_search_call"})
+        with self.assertRaises(ServiceError):
+            service.ask("chat", QUESTION)
+
+    @patch("tele.services.assistant.openai")
+    def test_learning_and_summary(self, send):
+        send.return_value = reply({"text": "駅はどこですか。"})
+        service = Services({})
+        service.ask("learn", QUESTION, language="일본어", level="중", situation="길 묻기")
+        payload = send.call_args.kwargs["json"]
+        self.assertIn("일본어", payload["instructions"])
+        self.assertIn("길 묻기", payload["instructions"])
+        self.assertNotIn("tools", payload)
+        summary = {"title": "와이파이 연결", "summary": "설정에서 무선 인터넷을 켰어요."}
+        send.return_value = reply(summary)
+        self.assertEqual(service.summary("remote", QUESTION), summary)
+        send.return_value["status"] = "incomplete"
+        with self.assertRaises(ServiceError):
+            service.summary("remote", QUESTION)
+
+    @patch("requests.request", side_effect=requests.Timeout("do not display"))
+    def test_no_replay_and_no_private_detail(self, send):
+        with self.assertRaises(ServiceError) as failure:
+            Services({"OPENAI_API_KEY": "test"}).ask("chat", QUESTION)
+        self.assertNotIn("do not display", str(failure.exception))
+        send.assert_called_once()
+        self.assertFalse(send.call_args.kwargs["allow_redirects"])
+
+
+class AudioTest(unittest.TestCase):
+    @patch("requests.request", side_effect=AssertionError("Mock audio reached a live service"))
+    @patch("subprocess.Popen", side_effect=AssertionError("Mock audio used a device"))
+    def test_mock_buttons_and_pcm(self, *_):
+        voice = Services({"TELE_MOCK_AUDIO": "1"})
+        voice.start_recording()
+        with self.assertRaises(ServiceError):
+            voice.start_recording()
+        voice.cancel_recording()
+        with self.assertRaises(ServiceError):
+            voice.stop_recording()
+        voice.start_recording()
+        wav = voice.stop_recording()
+        with wave.open(io.BytesIO(wav)) as recording:
+            self.assertEqual(recording.getframerate(), 24000)
+            self.assertGreater(recording.getnframes(), 0)
+        self.assertEqual(voice.transcribe(wav, "ja"), "こんにちは。")
+        self.assertEqual(Services({}).transcribe(wav), "사진을 보고 싶어요.")
+        voice.speak("반갑습니다.")
+        self.assertEqual(voice.last_spoken, "반갑습니다.")
+        self.assertGreater(len(voice.last_pcm), 0)
+        with self.assertRaises(ServiceError):
+            voice.reserve("사진", "5시")
+
+    @patch("tele.services.voice.openai", return_value={"text": "안녕하세요."})
+    @patch("subprocess.Popen")
+    def test_capture_and_transcribe(self, process, send):
+        voice = Services({})
+        voice.start_recording()
+        process.call_args.kwargs["stdout"].write(b"\0" * 16000)
+        wav = voice.stop_recording()
+        with wave.open(io.BytesIO(wav)) as recording:
+            self.assertEqual(recording.getframerate(), 16000)
+        self.assertEqual(voice.transcribe(wav, "en"), "안녕하세요.")
+        self.assertEqual(send.call_args.kwargs["data"]["model"], "gpt-transcribe")
+        self.assertEqual(send.call_args.kwargs["data"]["languages[]"], ["en", "ko"])
+        self.assertEqual(send.call_args.kwargs["files"]["file"][1], wav)
+
+    @patch("subprocess.Popen")
+    def test_realtime_synthesis_playback_and_cancellation(self, process):
+        connection, voice = Mock(), Services({"OPENAI_API_KEY": "test"})
+        transport = SimpleNamespace(create_connection=Mock(return_value=connection), WebSocketException=OSError)
+        process.return_value.returncode = 0
+        connection.recv.side_effect = [
+            json.dumps({"type": "response.output_audio.delta", "delta": "AAE="}),
+            json.dumps({"type": "response.done", "response": {"status": "completed"}}),
+        ]
+        with patch.dict(sys.modules, websocket=transport):
+            voice.speak("여기예요.")
+            self.assertIn("gpt-realtime-2.1-mini", transport.create_connection.call_args.args[0])
+            msg = json.loads(connection.send.call_args.args[0])
+            self.assertEqual(msg["response"]["audio"]["output"]["format"]["rate"], 24000)
+            process.return_value.communicate.assert_called_once_with(b"\x00\x01", timeout=130)
+            connection.recv.side_effect = lambda: voice.stop_speaking()
+            voice.speak("중단")
+            connection.shutdown.assert_called_once()
+            process.assert_called_once()
+
+
+class ReservationTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "test.json"
+        self.path.write_text(json.dumps(dict(client_id="i", client_secret="s", refresh_token="r")))
+        self.path.chmod(0o600)
+        self.mail = Services({**MAIL, "TELE_GMAIL_TOKEN": str(self.path)})
+
+    @patch("tele.services.gmail.request_json")
+    def test_verified_sender_and_mail_contents(self, api):
+        api.side_effect = [
+            {"access_token": "test"}, {"email_verified": True, "email": MAIL["TELE_GMAIL_FROM"]},
+            {"id": "accepted"},
+        ]
+        self.assertEqual(self.mail.reserve("사진을 보내고 싶어요.", "12월 24일 3시"), "accepted")
+        raw = api.call_args.kwargs["json"]["raw"]
+        message = message_from_bytes(base64.urlsafe_b64decode(raw), policy=policy.default)
+        self.assertEqual(message["To"], MAIL["TELE_GMAIL_TO"])
+        self.assertIn("사진을 보내고 싶어요.", message.get_content())
+        self.assertIn("12월 24일 3시", message["Subject"])
+
+    @patch("tele.services.gmail.request_json")
+    def test_reject_wrong_identity_or_header_injection(self, api):
+        api.side_effect = [{"access_token": "test"}, {"email_verified": True, "email": "other@example.org"}]
+        with self.assertRaises(ServiceError):
+            self.mail.reserve("사진", "내일")
+        self.assertEqual(api.call_count, 2)
+        with self.assertRaises(ServiceError):
+            self.mail.reserve("사진", "내일\nCc: other@example.org")
+        self.assertEqual(api.call_count, 2)
+
+    @patch("tele.services.authorize._code", return_value=("code", "redirect"))
+    @patch("tele.services.authorize.request_json")
+    @patch("tele.services.authorize.verified_sender")
+    def test_authorization_keeps_refresh_only(self, check, exchange, code):
+        client = self.path.with_name("client.json")
+        client.write_text(json.dumps({"installed": {"client_id": "client", "client_secret": "secret"}}))
+        exchange.return_value = {"scope": gmail.SEND_SCOPE, "access_token": "access", "refresh_token": "new"}
+        credentials = authorize.grant(client, "test@example.org")
+        self.assertEqual(credentials["refresh_token"], "new")
+        self.assertNotIn("access_token", credentials)
+        self.assertEqual(exchange.call_args.kwargs["data"]["code_verifier"], code.call_args.args[2])
+        check.assert_called_once_with("access", "test@example.org")
+
+    @patch("smtplib.SMTP_SSL")
+    def test_smtp_setup_checks_only_and_send_once(self, smtp):
+        value = "abcd efgh ijkl mnop"
+        client = smtp.return_value.__enter__.return_value
+        gmail.smtp(MAIL["TELE_GMAIL_FROM"], value)
+        client.send_message.assert_not_called()
+        self.assertEqual(smtp.call_args.args, ("smtp.gmail.com", 465))
+        self.path.write_text(value)
+        service = Services({**MAIL, "TELE_GMAIL_APP_PASSWORD_FILE": str(self.path)})
+        client.send_message.return_value = {}
+        self.assertTrue(service.reserve("사진 보기", "오후 세 시"))
+        client.send_message.assert_called_once()
+        client.send_message.side_effect = OSError()
+        with self.assertRaisesRegex(ServiceError, "알 수 없어요"):
+            service.reserve("사진 보기", "오후 세 시")
+        self.assertEqual(client.send_message.call_count, 2)
+        with self.assertRaises(ServiceError):
+            gmail.smtp(MAIL["TELE_GMAIL_FROM"], "ordinary")
+
+    @patch("tele.services.setup_mail._secret", return_value="abcd efgh ijkl mnop")
+    @patch("tele.services.gmail.smtp")
+    def test_setup_installs_private_file_and_keeps_other_configuration(self, smtp, _):
+        config = "SETTING=retained\nTELE_GMAIL_TOKEN=old\n"
+        config += 'TELE_GMAIL_FROM="parent@example.com"\nTELE_GMAIL_TO=family@example.com\n'
+        from unittest.mock import MagicMock
+        sftp = MagicMock()
+        sftp.normalize.return_value = "/home/demo"
+        stream = sftp.file.return_value.__enter__.return_value
+        stream.read.return_value = config.encode()
+        setup_mail._install(sftp, None)
+        smtp.assert_called_once_with("parent@example.com", "abcdefghijklmnop")
+        self.assertEqual(stream.chmod.call_count, 2)
+        stream.chmod.assert_called_with(0o600)
+        self.assertEqual(sftp.posix_rename.call_count, 2)
+        updated = stream.write.call_args.args[0].decode()
+        self.assertNotIn("TELE_GMAIL_TOKEN", updated)
+        self.assertNotIn("abcdefghijklmnop", updated)
+        self.assertIn("SETTING=retained", updated)
+        self.assertIn("TELE_GMAIL_APP_PASSWORD_FILE=/home/demo/tele/.gmail-app-password", updated)

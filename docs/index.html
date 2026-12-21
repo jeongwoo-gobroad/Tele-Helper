@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tele-Helper · 부모님과 함께 보는 휴대폰 화면</title>
+  <meta name="description" content="휴대폰을 거치대에 올리고 앞쪽 화면에서 가족이나 AI의 안내를 받아보세요. 라즈베리파이용 앱과 웹 도우미, Tele-Advisor Astra 3D 설계를 소개합니다.">
+  <meta name="theme-color" content="#f4f7fb">
+  <meta property="og:title" content="Tele-Helper · 부모님과 함께 보는 휴대폰 화면">
+  <meta property="og:description" content="가족과 통화하며 누를 곳을 표시하고, AI와 한 단계씩 따라 하는 스마트폰 도우미">
+  <meta property="og:image" content="https://jeongwoo-gobroad.github.io/Tele-Helper/assets/astra.png">
+  <meta property="og:image:alt" content="앞에 세로형 터치스크린이 있고 뒤에 휴대폰이 놓이는 Tele-Advisor Astra의 3D 설계">
+  <meta property="og:url" content="https://jeongwoo-gobroad.github.io/Tele-Helper/">
+  <meta property="og:type" content="website">
+  <link rel="canonical" href="https://jeongwoo-gobroad.github.io/Tele-Helper/">
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <link rel="stylesheet" href="./assets/guide.css">
+  <script src="./assets/guide.js" defer></script>
+  <script src="./assets/cad.js" type="module"></script>
+</head>
+<body id="top">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="desktop" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></symbol>
+    <symbol id="orbit" viewBox="0 0 24 24"><path d="M5 15c-2-1-3-2-3-3.5 0-2.9 4.5-5 10-5s10 2.1 10 5S17.5 17 12 17H9m3-3-3 3 3 3M12 3v7"/></symbol>
+    <symbol id="phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 5h4m-3 14h2"/></symbol>
+    <symbol id="pointer" viewBox="0 0 24 24"><path d="m9 9 12 4-5 2 4 5-2 2-4-5-2 5zM5 14H3V3h12v3"/></symbol>
+    <symbol id="note" viewBox="0 0 24 24"><path d="M14 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v11zM14 21v-6h6M8 8h8m-8 4h5"/></symbol>
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+    <symbol id="focus" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6"/><circle cx="12" cy="12" r="4"/></symbol>
+    <symbol id="headset" viewBox="0 0 24 24"><path d="M3 14v-3a9 9 0 0 1 18 0v6a4 4 0 0 1-4 4h-5"/><rect x="3" y="11" width="4" height="7" rx="2"/><rect x="17" y="11" width="4" height="7" rx="2"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zm0 5 10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
+  </svg>
+  <nav aria-label="주 메뉴" data-label-en="Main navigation">
+    <a class="brand" href="#top"><img src="./assets/mark.svg" width="36" height="36" alt="">Tele-Helper</a>
+    <div class="links">
+      <a href="#family" data-en="Family help">가족 지원</a>
+      <a href="#app" data-en="Pi app">부모님 앱</a>
+      <a href="#device" data-en="Hardware">기기 설계</a>
+      <a href="#setup" data-en="Setup">시작하기</a>
+    </div>
+    <button type="button" id="language" aria-label="Read in English" hidden>EN</button>
+  </nav>
+  <main>
+    <header class="hero">
+      <div class="headline">
+        <span class="eyebrow" data-en="Remote phone support for families">가족을 위한 스마트폰 도우미</span>
+        <h1><span data-en="Show your family">멀리 있어도</span><br><strong data-en="where to tap">같은 화면을 봐요</strong></h1>
+      </div>
+      <div class="lead">
+        <p data-en="Place the phone in the rear dock. A family member can talk you through each step and mark where to tap on the front display. You stay in control of your phone.">부모님이 뒤쪽 거치대에 휴대폰을 놓으면, 가족이 통화하며 앞쪽 화면에 누를 곳을 표시해요. 부모님은 그 표시를 보고 휴대폰을 직접 눌러요.</p>
+        <div class="actions">
+          <a class="button" href="https://tele-helper.xoild.chatgpt.site/"><svg aria-hidden="true"><use href="#desktop"/></svg><span data-en="Open helper">웹 도우미 열기</span></a>
+          <a class="button secondary" href="#setup"><svg aria-hidden="true"><use href="#book"/></svg><span data-en="Setup guide">설치 안내</span></a>
+        </div>
+        <p class="annotation" data-en="Prototype · Raspberry Pi 5 and a PC or Mac · Helper sign-in required">개발 중인 시제품 · Raspberry Pi 5와 PC 또는 Mac · 도우미 로그인 필요</p>
+      </div>
+      <figure class="cad">
+        <div class="stage">
+          <img class="preview" src="./assets/astra.png" width="1264" height="1106" fetchpriority="high" alt="앞에 세로 화면이 있고 뒤에 휴대폰이 놓인 Astra의 3D 렌더링" data-alt-en="Astra 3D render with the front display and a phone in the rear dock">
+          <canvas tabindex="0" aria-label="Tele-Advisor Astra 3D 모델. 드래그 또는 방향키로 회전하고 Home 키로 처음 위치로 돌아갑니다." data-label-en="Tele-Advisor Astra 3D model. Drag or use arrow keys to rotate. Press Home to reset."></canvas>
+          <span class="drag-hint"><svg aria-hidden="true"><use href="#orbit"/></svg><span data-en="Drag to rotate">드래그로 회전</span></span>
+          <div class="views" role="group" aria-label="3D 모델 보기" data-label-en="3D model views">
+            <button type="button" data-view="front" aria-pressed="true" data-en="Assembly">조립</button>
+            <button type="button" data-view="side" aria-pressed="false" data-en="Side">옆면</button>
+            <button type="button" data-view="rear" aria-pressed="false" data-en="Back">뒷면</button>
+            <button type="button" data-view="parts" aria-pressed="false" data-en="Exploded">분해</button>
+          </div>
+        </div>
+        <figcaption><a href="#device">Tele-Advisor Astra</a><span data-en="3D design · Illustrative phone screen">3D 설계 · 휴대폰 화면은 예시입니다</span></figcaption>
+      </figure>
+    </header>
+    <section id="family">
+      <span class="eyebrow" data-en="How a family session works">가족과 연결하기</span>
+      <h2 data-en="“Where do I tap to make the text bigger?”">“글씨를 크게 하려면 어디를 눌러야 해?”</h2>
+      <div class="steps">
+        <article>
+          <svg aria-hidden="true"><use href="#phone"/></svg>
+          <h3 data-en="Show the phone">휴대폰 화면 보여 주기</h3>
+          <p data-en="Face the phone screen toward the camera and request help on the front display. Remove any private information from view before sharing.">휴대폰 화면이 카메라를 향하도록 놓고 앞쪽 화면에서 지원을 요청해요. 공유하기 전에 비밀번호나 개인 정보는 가려 주세요.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#pointer"/></svg>
+          <h3 data-en="Mark the next tap">누를 곳 짚어 주기</h3>
+          <p data-en="In the helper browser, point to Display or draw a box around the font size option. The person holding the phone makes the change.">가족은 웹 도우미에서 ‘디스플레이’를 가리키거나 ‘글자 크기’ 항목에 상자를 그려요. 부모님은 표시를 보고 직접 크기를 바꿔요.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#note"/></svg>
+          <h3 data-en="Leave a reminder">다음에 볼 메모 남기기</h3>
+          <p data-en="Pin a short note under the picture. Later, revisit the steps in the support history on the Pi.">‘설정에서 글자 크기를 검색하세요’처럼 짧은 메모를 화면 아래에 남겨요. 나중에 지원 이력에서 해결 방법을 다시 볼 수 있어요.</p>
+        </article>
+      </div>
+    </section>
+    <section class="split" id="app">
+      <div>
+        <span class="eyebrow" data-en="The touch and voice app">터치와 음성으로 쓰는 부모님 앱</span>
+        <h2 data-en="When family is busy, ask for a call or try the next step with AI.">바로 통화가 어렵다면<br>예약하거나 AI에 물어보세요</h2>
+        <div class="feature">
+          <svg aria-hidden="true"><use href="#headset"/></svg>
+          <div>
+            <h3 data-en="Request a time">지원 예약</h3>
+            <p data-en="Describe the problem out loud and pick a time by touch. A linked Gmail account sends your request. Wait for a reply to confirm the time.">불편한 점을 말하고 원하는 날짜와 시간을 눌러요. 연결한 Gmail 계정으로 요청을 보낸 뒤, 가족의 답장을 받아 시간을 확정하세요.</p>
+          </div>
+        </div>
+        <div class="feature">
+          <svg aria-hidden="true"><use href="#focus"/></svg>
+          <div>
+            <h3 data-en="Get step-by-step guidance">AI와 한 단계씩 따라 하기</h3>
+            <p data-en="AI looks at the phone area, suggests what to tap and reads the instruction aloud. Tell it if a step worked or you need another explanation.">AI가 휴대폰 화면을 보고 누를 곳을 표시한 뒤 말로 안내해요. 따라 하기 어려우면 ‘잘 안돼요’를 눌러 다시 물어보세요.</p>
+          </div>
+        </div>
+        <div class="feature">
+          <svg aria-hidden="true"><use href="#mic"/></svg>
+          <div>
+            <h3 data-en="Talk and practise">대화와 외국어 연습</h3>
+            <p data-en="Ask a question using web search, or pick a situation to practise speaking English or Japanese.">궁금한 내용을 웹 검색으로 알아보거나, 상황을 골라 영어와 일본어 회화를 연습할 수 있어요.</p>
+          </div>
+        </div>
+      </div>
+      <figure>
+        <a href="./assets/home.png"><img id="qt-home" src="./assets/home.png" width="720" height="1280" alt="지원 요청, 예약, AI 대화와 이력 메뉴가 있는 Tele-Helper 한국어 홈 화면" data-alt-en="Korean Tele-Helper home screen showing family support, reservations, AI and history"></a>
+        <figcaption data-en="Korean Qt app preview · 720 × 1280">Qt 앱 홈 화면 미리보기 · 720 × 1280</figcaption>
+      </figure>
+    </section>
+    <section id="device">
+      <span class="eyebrow">Tele-Advisor Astra</span>
+      <h2 data-en="The phone sits behind the display.">앞에는 큰 화면, 뒤에는 휴대폰</h2>
+      <p data-en="The camera on the back of the display faces the phone. Reach in from either side to tap the phone while watching the front display.">디스플레이 뒷면의 카메라가 휴대폰을 바라봐요. 앞쪽의 큰 화면을 보면서 옆으로 손을 넣어 휴대폰을 누르는 구조예요.</p>
+      <dl>
+        <div><dt data-en="Portrait display">세로형 터치 화면</dt><dd data-en="7 inches · 65°">7인치 · 65°</dd></div>
+        <div><dt data-en="Device width × depth × height">기기 너비 × 깊이 × 높이</dt><dd>156 × 363 × 264.94 mm</dd></div>
+        <div><dt data-en="Reference phone with case">케이스 포함 기준 휴대폰</dt><dd>83 × 168 × 12 mm</dd></div>
+      </dl>
+      <p class="annotation" data-en="Nominal CAD dimensions. Check phone fit, focus and framing on the assembled device.">치수는 CAD 설계값입니다. 조립 후 실제 휴대폰의 고정 상태와 카메라 초점, 화면 잘림을 확인해야 합니다.</p>
+      <div class="actions">
+        <a href="https://tele-advisor.xoild.chatgpt.site/" class="button"><svg aria-hidden="true"><use href="#layers"/></svg><span data-en="3D parts and STL files">부품별 3D 도면과 STL 보기</span></a>
+        <a class="text-link" href="https://github.com/jeongwoo-gobroad/Tele-Helper/blob/main/docs/hardware.md" data-en="Camera setup notes">카메라 배치와 검증 범위</a>
+      </div>
+    </section>
+    <section id="setup">
+      <span class="eyebrow" data-en="Getting started">시작하기</span>
+      <h2 data-en="Set up the Pi and the helper browser">기기와 웹 도우미 준비하기</h2>
+      <p data-en="Development preview. The camera, microphone and speaker use simulated inputs and outputs during testing. Live assistance needs real devices, a direct network connection and a working configuration.">현재 카메라와 마이크, 스피커는 모의 입출력으로 시험하고 있습니다. 실제 통화와 화면 안내에는 각 장치의 연결과 설정, 양쪽 기기 간 직접 통신이 필요합니다.</p>
+      <div class="setup-grid">
+        <article>
+          <h3 data-en="On the Raspberry Pi">부모님 댁의 라즈베리파이</h3>
+          <p data-en="Install the server app and set up the portrait display. AI features use the OpenAI API and may incur charges. Connect Gmail before making reservations.">서버 앱을 설치하고 세로 화면을 설정합니다. AI 기능은 OpenAI API 사용료가 발생할 수 있습니다. 지원 예약을 보내려면 Gmail 인증도 필요합니다.</p>
+          <a class="text-link" id="readme" href="https://github.com/jeongwoo-gobroad/Tele-Helper/blob/main/README.ko.md" data-en="Open installation instructions">서버 설치 문서 열기</a>
+        </article>
+        <article>
+          <h3 data-en="On a PC or Mac">가족의 PC 또는 Mac</h3>
+          <p data-en="Open the helper site, sign in and allow microphone access for calls. The site introduces the two devices. Media travels directly between them.">웹 도우미에 로그인하고 통화를 위해 마이크 사용을 허용합니다. 사이트에서 두 기기의 연결을 주선한 뒤 영상과 음성은 기기끼리 직접 주고받습니다.</p>
+          <a class="text-link" href="https://tele-helper.xoild.chatgpt.site/" data-en="Open the helper sign-in page">웹 도우미 로그인 화면 열기</a>
+        </article>
+      </div>
+      <div class="privacy">
+        <svg aria-hidden="true"><use href="#lock"/></svg>
+        <p data-en="Ask before sharing. Speech recognition, AI guidance and summaries can send audio, phone images or text to OpenAI. End the session before entering passwords, payment details or verification codes.">화면과 음성을 공유하기 전에 동의를 받아 주세요. 음성 인식과 AI 안내, 요약 과정에서 음성이나 휴대폰 화면, 대화 내용이 OpenAI로 전송될 수 있습니다. 비밀번호나 결제 정보, 인증번호를 입력하기 전에는 지원을 종료하세요.</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <span>Tele-Helper</span>
+    <a href="https://github.com/jeongwoo-gobroad/Tele-Helper">GitHub</a>
+    <a href="https://github.com/jeongwoo-gobroad/Tele-Helper/blob/main/LICENSE">GPL-3.0</a>
+  </footer>
+</body>
+</html>
