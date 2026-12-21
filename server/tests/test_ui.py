@@ -9,7 +9,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtCore import QObject, QPoint, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QFontDatabase, QImage
+from PyQt6.QtGui import QFontDatabase, QFontMetrics, QImage
 from PyQt6.QtTest import QSignalSpy, QTest
 from PyQt6.QtWidgets import QAbstractButton, QApplication, QCheckBox, QFrame, QLabel, QLineEdit
 
@@ -112,6 +112,75 @@ class WindowTest(unittest.TestCase):
         self.backend.frame.emit(frame)
         self.assertIsNone(self.w.preview)
         self.assertEqual(self.backend.calls[-1], ("leave", {}))
+
+    @patch.dict(os.environ, {"TELE_HELPER_NAME": "하늘"})
+    def test_public_tour_and_missing_helper_use_family(self):
+        from checks.tour import Demo
+
+        self.assertEqual(Demo().helper_name, "가족")
+        self.assertEqual(self.w.page.findChild(QAbstractButton, "remote").text(), "가족한테 지원받기")
+        self.tap("remote")
+        self.assertIn("가족과 연결할까요?", self.labels())
+        self.tap("cancel")
+        self.assertEqual(self.w.page.findChild(QAbstractButton, "reserve").text(), "가족한테 지원예약")
+        self.tap("reserve")
+        self.assertEqual(self.w.booking.accessibleName(), "가족에게 예약 요청 보내기")
+
+    def test_helper_name_and_particles_fit_large_text(self):
+        for name, partner, subject, theme in (("하늘", "하늘과", "하늘이", "light"),
+                                              ("우리집도우미", "우리집도우미와", "우리집도우미가", "dark")):
+            backend = Backend()
+            backend.helper_name = name
+            backend.preferences.update(font=120, theme=theme)
+            with self.subTest(name=name), patch.object(self, "w", Window(backend, QSize(720, 1280))):
+                self.w.show()
+                self.app.processEvents()
+                try:
+                    self.check_helper_pages(backend, name, partner, subject)
+                finally:
+                    self.w.close()
+                    self.w.deleteLater()
+
+    def check_helper_pages(self, backend, name, partner, subject):
+        def check_title(title):
+            self.assertEqual(self.w.size(), QSize(720, 1280))
+            heading = next(label for label in self.w.page.findChildren(QLabel) if label.text() == title)
+            self.assertLessEqual(heading.fontMetrics().horizontalAdvance(title), heading.width())
+            self.assertEqual(heading.visibleRegion().boundingRect(), heading.rect())
+
+        remote, reserve = f"{name}한테 지원받기", f"{name}한테 지원예약"
+        for mode, title in (("remote", remote), ("reserve", reserve)):
+            tile = self.w.page.findChild(QAbstractButton, mode)
+            self.assertEqual(tile.accessibleName(), title)
+            space = tile.width() - 2 * self.w.p(28)
+            font = self.w.theme.font(27, True, tile.caption, space)
+            self.assertLessEqual(QFontMetrics(font).horizontalAdvance(tile.caption), space)
+        self.tap("remote")
+        check_title(remote)
+        check_title(f"{partner} 연결할까요?")
+        self.assertIn(f"{name}에게 전달돼요", " ".join(self.labels()))
+        self.tap("confirm")
+        check_title(remote)
+        self.assertIn(f"{name}의 메모", self.labels())
+        self.assertIn(f"{subject} 남긴 메모가 여기에 보여요.", self.labels())
+        self.tap("disconnect")
+        self.tap("reserve")
+        check_title(reserve)
+        book = self.w.booking
+        self.assertEqual(book.accessibleName(), f"{name}에게 예약 요청 보내기")
+        self.assertLess(book.fontMetrics().horizontalAdvance(book.text()) + book.iconSize().width(), book.width())
+        backend.changed.emit("reserved", {"text": "요청을 보냈어요."})
+        self.app.processEvents()
+        check_title(reserve)
+        self.tap("home")
+        self.tap("history")
+        backend.changed.emit("history", {"items": [{
+            "mode": "remote", "title": "사진 보내기", "summary": "사진을 골라요.",
+            "date": "2026.12.23 18:25", "messages": [{"role": "assistant", "content": "보냈어요."}],
+        }]})
+        self.assertIn(f"2026.12.23 18:25  ·  {remote}", self.labels())
+        QTest.mouseClick(self.w.page.findChild(ArticleButton), Qt.MouseButton.LeftButton)
+        self.assertIn(name, self.labels())
 
     def test_assist_transcription_retry_feedback_and_error(self):
         self.tap("assist")

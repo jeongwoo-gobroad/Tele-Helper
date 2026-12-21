@@ -48,7 +48,7 @@ const screens = [
     related: 'remote', action: label('가족과 사진 찾기', 'Find a photo together')
   },
   {
-    id: 'remote', icon: 'headset', name: label('정우한테 지원받기', 'Family support'),
+    id: 'remote', icon: 'headset', name: label('가족한테 지원받기', 'Family support'),
     title: label('“사진은 어디에서 봐?”', '“Where are my photos?”'),
     steps: [
       label('비밀번호나 개인 정보를 가리고 ‘동의하고 연결하기’를 눌러 통화를 시작해요.', 'Hide private information and tap ‘동의하고 연결하기’ to share the phone view and start a call.'),
@@ -58,7 +58,7 @@ const screens = [
     related: 'helper', action: label('가족 쪽 화면 보기', 'See the helper’s view')
   },
   {
-    id: 'reserve', icon: 'calendar', name: label('정우한테 지원예약', 'Request a call'),
+    id: 'reserve', icon: 'calendar', name: label('가족한테 지원예약', 'Request a call'),
     title: label('내일 오전에 전화 부탁하기', 'Ask for a call tomorrow morning'),
     steps: [
       label('더하기와 빼기로 날짜와 시간을 골라요. 한국 시간 기준으로 30분씩 조절해요.', 'Use plus and minus to pick a date and time in Korea, in 30-minute steps.'),
@@ -283,7 +283,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.1.0&rev=4';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.1.0&rev=5';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);

@@ -41,8 +41,10 @@ An optional [SSH connector](client/maintenance/README.md) can run independently 
 
 Use 64-bit Raspberry Pi OS Trixie with a Wayland desktop, desktop auto-login and a portrait 720×1280 display. Keep existing device secrets and history in place when updating.
 
+Replace `REPOSITORY_URL` in the first command with the URL from **Code → HTTPS** in this repository.
+
 ```sh
-git clone https://github.com/jeongwoo-gobroad/Tele-Helper.git
+git clone REPOSITORY_URL Tele-Helper
 cd Tele-Helper
 mkdir -p "$HOME/tele"
 cp -R server/. "$HOME/tele/"
@@ -53,6 +55,8 @@ test -f .env || cp .env.example .env
 chmod 600 .env
 sh deploy/install.sh
 ```
+
+Set `TELE_HELPER_NAME=가족` in the Pi’s private `~/tele/.env`. Replace the value with a short name (1–6 Korean or Latin letters, including internal spaces). Run `systemctl --user restart tele-helper`. The Pi uses this name in family support, booking emails and history. Missing or invalid names default to 가족 (family). Public screenshots always use 가족. Login and SSH accounts stay separate.
 
 The installer downloads pinned [LibreYOLO YOLO9 Tiny](https://huggingface.co/LibreYOLO/libreyolo-web) weights, checks their SHA-256 digest and installs the desktop entry. On graphical login it starts the systemd user unit. Check with `systemctl --user status tele-helper`. The unit does not need a separate enable step.
 

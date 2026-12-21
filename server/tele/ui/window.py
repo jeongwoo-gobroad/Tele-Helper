@@ -7,13 +7,14 @@ from PyQt6.QtCore import QSize, Qt, QTimer
 from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QSizePolicy, QWidget
 
+from ..helper import with_particle
 from ..solar import DAEGU, coordinates, daylight
 from ..store import DEFAULTS, LIMITS, VOICES
 from .icons import flag
 from .widgets import (
-    BLUE, CENTER, INK, LEFT, MENU, RED, SUBTLE, TEAL,
+    BLUE, CENTER, INK, LEFT, RED, SUBTLE, TEAL,
     Bubble, Feed, ReplyOption, SourceCard, Style, Tile, add_chart, add_sources, article, column,
-    korean_date, practice_button, row, stepper,
+    korean_date, menu_for, practice_button, row, stepper,
 )
 
 LESSONS = {
@@ -44,6 +45,8 @@ class Window(QWidget):
     def __init__(self, backend, size=None):
         super().__init__()
         self.backend = backend
+        self.helper_name = getattr(backend, "helper_name", "가족")
+        self.menu = menu_for(self.helper_name)
         self.prefs = {**DEFAULTS, **backend.preferences}
         self.location = coordinates(getattr(getattr(backend, "services", None), "env", {}))
         screen = QApplication.primaryScreen().size()
@@ -92,6 +95,9 @@ class Window(QWidget):
         place = "대구" if self.location == DAEGU else "설정 지역"
         return f"{place}   일출 {self.sunrise:%H:%M}   일몰 {self.sunset:%H:%M}"
 
+    def _menu_title(self, mode):
+        return " ".join(self.menu[mode][:2]).strip()
+
     def _shell(self, title="", subtitle=""):
         if self.page:
             self.layout_box.removeWidget(self.page)
@@ -118,10 +124,16 @@ class Window(QWidget):
         stack.addWidget(footer)
         if title:
             header = row(gap=p(16))
-            header.addWidget(t.glyph(self.mode, 44, MENU[self.mode][2]))
-            header.addWidget(t.label(title, 39, INK, True), 1)
+            header.addWidget(t.glyph(self.mode, 44, self.menu[self.mode][2]))
+            heading = t.label(title, 39, INK, True)
+            header.addWidget(heading, 1)
+            available = self.width() - 2 * p(32) - p(44) - p(16)
             if getattr(self.backend, "mock", False):
-                header.addWidget(t.label("장치 모의 입력", 21, TEAL, True, wrap=False))
+                badge = t.label("장치 모의 입력", 21, TEAL, True, wrap=False)
+                header.addWidget(badge)
+                available -= badge.sizeHint().width() + p(16)
+            if self.mode in ("remote", "reserve"):
+                heading.setFont(t.font(39, True, title, available))
             self.body.addLayout(header)
         if subtitle:
             self.body.addWidget(t.label(subtitle, 24, SUBTLE))
@@ -147,8 +159,8 @@ class Window(QWidget):
         self.body.addSpacing(p(3))
         grid = QGridLayout()
         grid.setSpacing(p(18))
-        for i, name in enumerate(MENU):
-            grid.addWidget(Tile(t, name, self._enter), i // 2, i % 2)
+        for i, name in enumerate(self.menu):
+            grid.addWidget(Tile(t, name, self._enter, self.menu), i // 2, i % 2)
         for i in range(3):
             grid.setRowStretch(i, 1)
         grid.setRowMinimumHeight(3, p(100))
@@ -209,8 +221,8 @@ class Window(QWidget):
         self.mode = mode
         if mode == "remote":
             self._confirm(
-                "정우와 연결할까요?",
-                "휴대전화 화면과 목소리가 정우에게 전달돼요. 대화는 AI가 글로 바꿔 "
+                f"{with_particle(self.helper_name, '과/와')} 연결할까요?",
+                f"휴대전화 화면과 목소리가 {self.helper_name}에게 전달돼요. 대화는 AI가 글로 바꿔 "
                 "요약하고 지원 이력에 남겨요.\n\n비밀번호나 인증번호는 가려 주세요. "
                 "아래 홈을 누르면 공유가 끝나요.",
                 "동의하고 연결하기", self._connect,
@@ -236,7 +248,7 @@ class Window(QWidget):
         self._activate()
 
     def _confirm(self, title, text, action, callback, danger=False):
-        self._shell(" ".join(MENU[self.mode][:2]).strip())
+        self._shell(self._menu_title(self.mode))
         t = self.theme
         self.body.addStretch()
         self.body.addWidget(t.glyph(self.mode, 92, RED if danger else BLUE), 0, CENTER)
@@ -263,13 +275,13 @@ class Window(QWidget):
         self.body.addWidget(self.preview, stretch)
 
     def _connect(self):
-        self._shell("정우한테 지원받기", "휴대전화 화면과 소리를 공유해요.")
+        self._shell(self._menu_title("remote"), "휴대전화 화면과 소리를 공유해요.")
         self._status("연결을 준비하고 있어요")
         self._phone(4)
         self.notes = Feed(self.theme)
         self.notes.setMinimumHeight(self.p(135))
         self.body.addWidget(self.notes, 1)
-        self._note("정우가 남긴 메모가 여기에 보여요.")
+        self._note(f"{with_particle(self.helper_name, '이/가')} 남긴 메모가 여기에 보여요.")
         self.body.addWidget(self.theme.button("공유 끝내기", self._home, tone="danger",
                                               image="stop", name="disconnect"))
         self._activate()
@@ -279,7 +291,7 @@ class Window(QWidget):
             self.notes.discard(self.notes.items.itemAt(0).widget())
         panel = self.theme.panel()
         messages = column(panel, self.p(18), self.p(4))
-        messages.addWidget(self.theme.label("정우의 메모", 23, BLUE, True))
+        messages.addWidget(self.theme.label(f"{self.helper_name}의 메모", 23, BLUE, True))
         messages.addWidget(self.theme.label(text, 28, INK))
         self.notes.append(panel)
 
@@ -375,7 +387,7 @@ class Window(QWidget):
 
     def _conversation(self):
         t = self.theme
-        title = " ".join(MENU[self.mode][:2])
+        title = self._menu_title(self.mode)
         subtitle = "AI가 말을 글로 바꿔요. 답변은 AI 음성이에요."
         if self.mode == "learn":
             title = self._lesson_title()
@@ -649,7 +661,7 @@ class Window(QWidget):
 
     def _reserve(self):
         t = self.theme
-        self._shell("정우한테 지원예약", "원하는 시간을 고르고 도움이 필요한 내용을 말해 주세요.")
+        self._shell(self._menu_title("reserve"), "원하는 시간을 고르고 도움이 필요한 내용을 말해 주세요.")
         panel = t.panel()
         body = column(panel, self.p(24), self.p(16))
         body.addWidget(t.label("희망 시간  ·  한국 시간", 25, BLUE, True))
@@ -666,8 +678,8 @@ class Window(QWidget):
         self._topic("말씀하신 내용이 여기에 보여요.")
         self._status()
         self._voice()
-        self.booking = t.button("정우에게 예약 요청 보내기", self._book, tone="primary",
-                                image="reserve", name="book", height=92)
+        self.booking = t.button(f"{self.helper_name}에게 예약 요청 보내기", self._book, tone="primary",
+                                image="reserve", name="book", height=92, width=656)
         self.body.addWidget(self.booking)
         self._sync()
 
@@ -706,7 +718,7 @@ class Window(QWidget):
         self.step = "reserved"
         self.record = None
         self.status = None
-        self._shell("정우한테 지원예약")
+        self._shell(self._menu_title("reserve"))
         self.body.addStretch()
         self.body.addWidget(self.theme.glyph("check", 84, TEAL), 0, CENTER)
         self.body.addWidget(self.theme.label(text, 34, INK, True, CENTER))
@@ -876,7 +888,7 @@ class Window(QWidget):
             self._bubble("지원 이력", "아직 저장된 내용이 없어요.")
         for record in self.records:
             mode = record.get("mode")
-            heading = " ".join(MENU[mode][:2]) if mode in MENU else "도움"
+            heading = self._menu_title(mode) if mode in self.menu else "도움"
             date = record.get("date", "")
             button = article(self.theme, f"{date}  ·  {heading}", record["title"],
                              lambda item=record: self._detail(item))
@@ -898,7 +910,7 @@ class Window(QWidget):
             self._bubble(record["title"], record["summary"], scroll=False)
         for message in messages:
             own = message["role"] == "user"
-            other = "정우" if record.get("mode") == "remote" else "AI"
+            other = self.helper_name if record.get("mode") == "remote" else "AI"
             bubble = self._bubble("나" if own else other, message["content"], own, scroll=False)
             if not own and record.get("mode") in ("chat", "assist", "learn"):
                 self._decorate_reply(bubble, message)

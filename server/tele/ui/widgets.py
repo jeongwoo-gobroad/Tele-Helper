@@ -55,17 +55,21 @@ LEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 STRETCH = QSizePolicy.Policy.Expanding
 COMPACT = QSizePolicy.Policy.Fixed
 
-# 버튼의 이름과 두 줄로 보일 내용을 함께 둔다.
-MENU = {
-    "remote": ("정우한테", "지원받기", BLUE, "pale"),
-    "reserve": ("정우한테", "지원예약", BLUE, "pale"),
-    "assist": ("AI한테", "지원받기", TEAL, "mint"),
-    "chat": ("AI와", "대화하기", "purple", "lilac"),
-    "learn": ("AI와", "외국어 학습하기", "amber", "sand"),
-    "history": ("지원", "이력 보기", "steel", "silver"),
-    "settings": ("", "설정", SUBTLE, "paper"),
-    "shutdown": ("", "종료", RED, "paper"),
-}
+
+def menu_for(helper_name):
+    return {
+        "remote": (f"{helper_name}한테", "지원받기", BLUE, "pale"),
+        "reserve": (f"{helper_name}한테", "지원예약", BLUE, "pale"),
+        "assist": ("AI한테", "지원받기", TEAL, "mint"),
+        "chat": ("AI와", "대화하기", "purple", "lilac"),
+        "learn": ("AI와", "외국어 학습하기", "amber", "sand"),
+        "history": ("지원", "이력 보기", "steel", "silver"),
+        "settings": ("", "설정", SUBTLE, "paper"),
+        "shutdown": ("", "종료", RED, "paper"),
+    }
+
+
+MENU = menu_for("가족")
 
 BUTTONS = {
     "primary": ("white", "primary", "primaryDown"),
@@ -164,10 +168,14 @@ class Style:
         pixels = self.px(size * self.font_percent / 100)
         font.setPixelSize(pixels)
         if width and text:
-            # 긴 버튼 이름만 줄이고 나머지 글자는 설정한 크기를 유지한다.
-            span = max(QFontMetrics(font).horizontalAdvance(s) for s in text.splitlines())
-            if span > width:
-                font.setPixelSize(max(self.px(17), int(pixels * width / span)))
+            # 글꼴마다 한 글자씩 반올림하므로 줄인 뒤의 폭도 확인한다.
+            while pixels > self.px(17):
+                metrics = QFontMetrics(font)
+                span = max(metrics.horizontalAdvance(s) for s in text.splitlines())
+                if span <= width:
+                    break
+                pixels = max(self.px(17), int(pixels * width / span))
+                font.setPixelSize(pixels)
         return font
 
     def label(self, text, size=28, color=INK, bold=False, align=LEFT, wrap=True):
@@ -289,11 +297,11 @@ class ReplyOption(QCheckBox):
 
 
 class Tile(QAbstractButton):
-    def __init__(self, style, name, callback):
+    def __init__(self, style, name, callback, menu=MENU):
         super().__init__()
         self.theme = style
         self.setObjectName(name)
-        self.caption, self.title, self.fg, self.tint = MENU[name]
+        self.caption, self.title, self.fg, self.tint = menu[name]
         self.setText(f"{self.caption} {self.title}".strip())
         self.setAccessibleName(self.text())
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -335,7 +343,7 @@ class Tile(QAbstractButton):
             painter, pad + inset, top + inset, side, side)
         available = self.width() - pad * 2
         title = theme.font(37, True, text=self.title, width=available)
-        subtitle = theme.font(27, True)
+        subtitle = theme.font(27, True, text=self.caption, width=available)
         bottom = self.height() - p(27)
         baselines = QFontMetrics(title).height()
         painter.setPen(QColor(c["white" if selected else INK]))

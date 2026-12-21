@@ -21,6 +21,7 @@ from aiortc import (
 from aiortc.mediastreams import MediaStreamError
 from av import AudioFrame, AudioResampler, VideoFrame
 
+from .helper import helper_name, with_particle
 from .services import ServiceError
 from .vision import HEIGHT, WIDTH
 
@@ -226,6 +227,7 @@ class Remote:
     def __init__(self, camera, services, notice, note, finish):
         self.camera = camera
         self.services = services
+        self.helper_name = helper_name(services.env)
         self.notice = notice
         self.note = note
         self.finish = finish
@@ -241,7 +243,7 @@ class Remote:
         base = self.services.env.get("TELE_SITE", "").rstrip("/")
         key = self.services.env.get("TELE_DEVICE_TOKEN", "")
         if not base.startswith("https://") or not key:
-            raise ServiceError("정우의 연결 설정이 필요해요.")
+            raise ServiceError(f"{self.helper_name}의 연결 설정이 필요해요.")
         result = requests.post(
             base + "/api/link",
             json={"action": action, **fields},
@@ -286,7 +288,7 @@ class Remote:
                 return
             self.connected = True
             self.guide = channel
-            self.notice("정우와 연결됐어요.")
+            self.notice(f"{with_particle(self.helper_name, '과/와')} 연결됐어요.")
             channel.on("message", lambda raw: self.receive(channel, raw))
             channel.on("close", self.stopped.set)
 
@@ -342,14 +344,14 @@ class Remote:
 
     def run(self):
         try:
-            self.notice("정우가 연결할 때까지 기다려 주세요.")
+            self.notice(f"{with_particle(self.helper_name, '이/가')} 연결할 때까지 기다려 주세요.")
             deadline = time.monotonic() + 300
             while not self.stopped.is_set() and time.monotonic() < deadline:
                 result = self.request("claim")
                 if self.stopped.is_set():
                     return
                 if result.get("sdp"):
-                    self.notice("정우와 연결하고 있어요.")
+                    self.notice(f"{with_particle(self.helper_name, '과/와')} 연결하고 있어요.")
                     asyncio.run(self.call(result))
                     break
                 self.stopped.wait(2)

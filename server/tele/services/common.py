@@ -6,6 +6,8 @@ from collections.abc import Callable, Iterator
 
 import requests
 
+from ..helper import helper_name
+
 
 _AI_ERROR = "AI와 연결되지 않았어요. 인터넷과 AI 설정을 확인해 주세요."
 _INTERRUPTED = "답변을 끝까지 받지 못했어요. 잠시 뒤 다시 말씀해 주세요."
@@ -38,7 +40,7 @@ def request_json(method: str, url: str, error: str, *,
 def api_key(env) -> str:
     key = env.get("OPENAI_API_KEY", "").strip()
     if not key:
-        raise ServiceError("AI를 연결하려면 먼저 정우의 설정이 필요해요.")
+        raise ServiceError(f"AI를 연결하려면 {helper_name(env)}에게 설정을 부탁해 주세요.")
     return key
 
 

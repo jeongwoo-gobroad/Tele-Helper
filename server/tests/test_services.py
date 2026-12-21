@@ -33,6 +33,13 @@ def reply(result, annotations=None):
 
 
 class AssistantTest(unittest.TestCase):
+    @patch("requests.request")
+    def test_missing_key_names_configured_helper(self, send):
+        for env, name in [({}, "가족"), ({"TELE_HELPER_NAME": "다온"}, "다온")]:
+            with self.subTest(name=name), self.assertRaisesRegex(ServiceError, f"{name}에게"):
+                Services(env).ask("chat", QUESTION)
+        send.assert_not_called()
+
     @patch("requests.request", side_effect=AssertionError("Network used in offline mode"))
     def test_offline(self, _):
         service = Services({"TELE_OFFLINE": "1"})
@@ -269,7 +276,9 @@ class ReservationTest(unittest.TestCase):
         raw = api.call_args.kwargs["json"]["raw"]
         message = message_from_bytes(base64.urlsafe_b64decode(raw), policy=policy.default)
         self.assertEqual(message["To"], MAIL["TELE_GMAIL_TO"])
+        self.assertEqual(message.get_content().splitlines()[0], "가족에게")
         self.assertIn("사진을 보내고 싶어요.", message.get_content())
+        self.assertIn("도와주실 수 있을까요?", message.get_content())
         self.assertIn("12월 24일 3시", message["Subject"])
 
     @patch("tele.services.gmail.request_json")
@@ -295,10 +304,11 @@ class ReservationTest(unittest.TestCase):
             self.assertFalse(send.call_args.kwargs["allow_redirects"])
 
     def test_gmail_rejection_guidance(self):
+        self.mail = Services({**MAIL, "TELE_HELPER_NAME": "하루"})
         for status, fields, phrase in [
             (403, {"details": [{"reason": "SERVICE_DISABLED",
                                "metadata": {"service": "gmail.googleapis.com", "consumer": "private"}}],
-                   "status": "PERMISSION_DENIED"}, "Gmail API"),
+                   "status": "PERMISSION_DENIED"}, "하루에게 Gmail API"),
             (403, {"errors": [{"reason": "accessNotConfigured"}]}, "Gmail API"),
             (403, {"errors": [{"reason": "insufficientPermissions"}]}, "권한"),
             (401, {"status": "UNAUTHENTICATED"}, "다시 연결"),
@@ -348,10 +358,13 @@ class ReservationTest(unittest.TestCase):
         client.send_message.assert_not_called()
         self.assertEqual(smtp.call_args.args, ("smtp.gmail.com", 465))
         self.path.write_text(value)
-        service = Services({**MAIL, "TELE_GMAIL_APP_PASSWORD_FILE": str(self.path)})
+        service = Services({**MAIL, "TELE_GMAIL_APP_PASSWORD_FILE": str(self.path), "TELE_HELPER_NAME": "다온"})
         client.send_message.return_value = {}
         self.assertTrue(service.reserve("사진 보기", "오후 세 시"))
         client.send_message.assert_called_once()
+        message = client.send_message.call_args.args[0]
+        self.assertEqual(message["To"], MAIL["TELE_GMAIL_TO"])
+        self.assertEqual(message.get_content().splitlines()[0], "다온에게")
         client.send_message.side_effect = OSError()
         with self.assertRaisesRegex(ServiceError, "알 수 없어요"):
             service.reserve("사진 보기", "오후 세 시")

@@ -19,18 +19,18 @@ import {
 type Ticket = { id: string; password: string; until: number };
 type Props = {
   token: string;
+  loginId: string;
   call: (action: string, data: object, token: string) => Promise<Record<string, string>>;
   dismiss: () => void;
 };
 
 const guide = "https://github.com/jeongwoo-gobroad/Tele-Helper/blob/main/client/maintenance/README.md";
-const address = "jeongwoo@127.0.0.1";
 
 function remaining(until: number) {
   return Math.ceil((until - Date.now()) / 1000);
 }
 
-export function Maintenance({ token, call, dismiss }: Props) {
+export function Maintenance({ token, loginId, call, dismiss }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef("");
   const generation = useRef(0);
@@ -166,7 +166,10 @@ export function Maintenance({ token, call, dismiss }: Props) {
   }
 
   const port = ticket && 35000 + (parseInt(ticket.id.slice(0, 4), 16) % 14000);
-  const command = ticket ? `tele-ssh ${ticket.id}${relay ? " --turn" : ""}` : "";
+  // 복사할 명령에는 기기 계정으로 쓸 수 있는 아이디만 넣어요.
+  const user = /^[a-z_][a-z0-9_-]{0,31}$/.test(loginId) ? loginId : "PI_USER";
+  const address = `${user}@127.0.0.1`;
+  const command = ticket ? `tele-ssh ${ticket.id} --user ${user}${relay ? " --turn" : ""}` : "";
   return (
     <dialog
       ref={dialog}
@@ -241,6 +244,10 @@ export function Maintenance({ token, call, dismiss }: Props) {
             <li>
               <h3>컴퓨터 터미널에서 연결 도구를 먼저 실행하세요.</h3>
               {field("연결 명령", command)}
+              <p>
+                {user === "PI_USER" ? "PI_USER를 기기 계정으로 바꿔 주세요." :
+                  "기기 계정이 로그인 아이디와 다르면 --user 뒤의 이름을 바꿔 주세요."}
+              </p>
             </li>
             <li>
               <h3>터널 비밀번호를 물으면 한 번만 입력하세요.</h3>

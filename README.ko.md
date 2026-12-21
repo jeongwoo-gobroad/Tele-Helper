@@ -8,7 +8,7 @@
 
 ## 처음 사용하기
 
-1. 부모님이 **정우한테 지원받기**를 열고 **동의하고 연결하기**를 누릅니다.
+1. 부모님이 **가족한테 지원받기**를 열고 **동의하고 연결하기**를 누릅니다.
 2. 가족은 PC 또는 Mac에서 [헬퍼 웹](https://tele-helper.xoild.chatgpt.site/)에 로그인한 뒤 **연결하기**를 누릅니다. 통화하려면 브라우저에 마이크 사용을 허용합니다.
 3. 화면을 가리키거나 **칸 표시**를 고릅니다. 휴대전화 여백을 제외하고 화면 복잡도에 따라 가로 2·4·8칸을 자동으로 고릅니다. 세로 칸 수는 각 칸이 정사각형에 가장 가까워지도록 맞춥니다. 가로 칸 수는 직접 바꿀 수 있습니다. 메모를 보내면 기기 아래쪽에 표시됩니다. 공유 중에는 비밀번호, 인증번호, 결제 정보를 보이지 않도록 합니다.
 4. 부모님이 **홈**이나 **공유 끝내기**를 누르면 공유가 끝납니다. 상대가 끊으면 다시 동의해야 새 연결을 받을 수 있습니다.
@@ -50,8 +50,10 @@ AI는 [누를 곳](docs/ui.md#누를-곳-확인하기)을 테두리가 있는 �
 
 Raspberry Pi OS 64비트 Trixie, Wayland 데스크톱 자동 로그인, 세로 720×1280 화면을 기준으로 합니다. Pi의 작업 폴더는 `~/tele`입니다. 기존 `.env`와 이력이 있는 경우 그대로 유지합니다.
 
+이 저장소의 **Code → HTTPS**에서 주소를 복사해 첫 줄의 `REPOSITORY_URL` 자리에 붙여 넣으세요.
+
 ```sh
-git clone https://github.com/jeongwoo-gobroad/Tele-Helper.git
+git clone REPOSITORY_URL Tele-Helper
 cd Tele-Helper
 mkdir -p "$HOME/tele"
 cp -R server/. "$HOME/tele/"
@@ -63,6 +65,7 @@ chmod 600 .env
 sh deploy/install.sh
 ```
 
+- **부모님 화면에 표시할 이름**은 기기의 `~/tele/.env`에서 `TELE_HELPER_NAME=가족`의 값을 바꿔 지정합니다. 한글이나 영문으로 1~6자를 쓰고 `systemctl --user restart tele-helper`를 실행하세요. [표시 범위와 기본값](docs/services.md#가족-이름-설정)을 확인하세요.
 - 설치 스크립트는 MIT로 표시된 [LibreYOLO YOLO9 Tiny](https://huggingface.co/LibreYOLO/libreyolo-web)를 고정된 버전에서 내려받고 SHA-256을 확인합니다. OpenCV DNN이 Pi에서 실행합니다. 가중치는 저장소에 포함하지 않습니다.
 - `~/.config/autostart/tele-helper.desktop`이 그래픽 세션 로그인 후 사용자 서비스 `tele-helper.service`를 시작합니다. 독립적으로 `enable`할 필요가 없습니다. `systemctl --user status tele-helper`로 확인합니다. 디스플레이 기본 방향은 [하드웨어 안내](docs/hardware.md)에 맞춥니다.
 - 터치 화면에서 시스템을 종료하려면 `sudo sh deploy/poweroff.sh`를 실행합니다. 현재 사용자의 `/usr/bin/systemctl poweroff` 한 명령만 암호 입력 없이 실행하도록 설정합니다. 권한은 `/etc/sudoers.d/tele-helper-poweroff`에 있습니다.

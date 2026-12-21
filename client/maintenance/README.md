@@ -113,7 +113,7 @@ $PublicKey = (Get-Content -LiteralPath "$OwnerDir/pi-host.pub" -Raw).Trim()
 
 1. 기기가 켜져 있고 네트워크에 연결됐는지 확인합니다. [헬퍼 웹](https://tele-helper.xoild.chatgpt.site/)에 로그인한 뒤 상단 **SSH** 버튼을 눌러 **SSH 연결** 창을 엽니다.
 2. **직접 연결** 또는 **중계 연결**을 고르고 **SSH 연결 정보 발급**을 누릅니다. 연결이 준비될 때까지 이 창을 유지합니다.
-3. 등록한 컴퓨터의 터미널에 웹에서 복사한 `tele-ssh` 명령을 실행합니다. 다른 기기 계정으로 접속하려면 끝에 `--user PI_USER`를 추가합니다.
+3. 등록한 컴퓨터의 터미널에 웹에서 복사한 `tele-ssh` 명령을 실행합니다. 명령의 `--user` 뒤에 로그인 아이디 또는 `PI_USER`가 표시됩니다. 기기의 SSH 계정과 다르면 그 부분을 바꾸세요. 직접 실행할 때 `--user`를 생략하면 컴퓨터에서 계정을 묻습니다. 부모님 화면의 표시 이름과는 별개입니다.
 4. 터미널에서 물을 때만 일회용 터널 비밀번호를 입력합니다. 명령줄 인수나 환경변수에 넣지 마세요. 복사했다면 사용 후 클립보드와 클립보드 기록을 정리합니다.
 5. 연결이 준비되면 컴퓨터의 OpenSSH가 자동으로 열립니다. 이때부터는 기존 라즈베리파이 계정으로 인증합니다. 작업이 끝나면 SSH에서 `exit`를 실행하고 웹에서 로그아웃합니다.
 
@@ -151,6 +151,6 @@ rm -f -- "$HOME/tele/state/maintenance.pub" "$HOME/tele/state/setup-owner.pub"
 
 From the repository root run `uv tool install . --python 3.12`, then `tele-ssh --init` once on the owner computer. Keep `~/.tele-helper/owner.pem` private. Verify both key fingerprints over an existing trusted route. Install only the owner public key as `~/tele/state/maintenance.pub` on the Pi. Pin the Pi SSH host key under the alias `tele-helper` in the computer’s `~/.tele-helper/known_hosts`. Install and explicitly enable the user service as shown above. This enables unattended owner access independently of screen sharing.
 
-Sign in to the [helper site](https://tele-helper.xoild.chatgpt.site/), open **SSH 연결**, choose direct or TURN and issue a ticket. Keep the dialog open, run its command locally and enter the one-time password at the prompt. The existing OpenSSH server still authenticates the OS account. Use `--listen` only for a separate pinned SSH client. End an active session with `exit`. To revoke access, disable the user service and remove the Pi's registered owner public key.
+Sign in to the [helper site](https://tele-helper.xoild.chatgpt.site/), open **SSH 연결**, choose direct or TURN and issue a ticket. Keep the dialog open. Check that the value after `--user` is the Pi account. Replace the suggested login ID or `PI_USER` as needed. Run the command locally and enter the one-time password at the prompt. Without `--user`, the tool asks for the account locally unless you use `--listen`. The existing OpenSSH server still authenticates the OS account. Use `--listen` only for a separate pinned SSH client. End an active session with `exit`. To revoke access, disable the user service and remove the Pi's registered owner public key.
 
 [헬퍼 웹](../README.md) · [프로젝트 안내](../../README.ko.md) · [연결 도구 소스](tele_ssh/__init__.py) · [기기 서비스 소스](../../server/tele/maintenance.py)

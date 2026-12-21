@@ -22,6 +22,7 @@ class Demo(QObject):
     changed = pyqtSignal(str, dict)
     frame = pyqtSignal(object)
     mock = True
+    helper_name = "가족"
     preferences = {**DEFAULTS, "ai_voice": "cedar", "ai_volume": 80, "ai_speed": 90}
 
     def action(self, name, data):
@@ -65,7 +66,7 @@ def render(folder, clock):
     frame = QImage(image.data, 480, 960, image.strides[0], QImage.Format.Format_BGR888).copy()
     save("home")
     tap("remote", "confirm")
-    demo.changed.emit("status", {"text": "정우와 연결됐어요."})
+    demo.changed.emit("status", {"text": "가족과 연결됐어요."})
     demo.changed.emit("note", {"text": "분홍색 사진 그림을 눌러 보세요."})
     demo.frame.emit(frame)
     save("remote")

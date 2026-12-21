@@ -112,7 +112,7 @@ async def local(stream, port, user, listen):
     ssh = None
     async with await asyncio.start_server(accept, "127.0.0.1", port, backlog=1) as listener:
         try:
-            print(f"SSH 연결 준비 완료 · {user}@127.0.0.1:{port}", flush=True)
+            print(f"SSH 연결 준비 완료 · 127.0.0.1:{port}", flush=True)
             if not listen:
                 ssh = await asyncio.create_subprocess_exec(
                     shutil.which("ssh") or "ssh", "-F", "none", "-p", str(port),
@@ -166,7 +166,7 @@ def main():
     parser.add_argument("--turn", type=Path, nargs="?", const=DEFAULT_TURN, help="TURN JSON 파일")
     parser.add_argument("--listen", action="store_true", help="별도 SSH 프로그램 하나를 기다리기")
     parser.add_argument("--site", default=SITE)
-    parser.add_argument("--user", default="jeongwoo")
+    parser.add_argument("--user", help="라즈베리파이 SSH 계정 (생략하면 이 컴퓨터에서 입력)")
     args = parser.parse_args()
     if args.init:
         if (HOME / "owner.pem").exists():
@@ -176,9 +176,11 @@ def main():
         return 0
     if not re.fullmatch("[a-f0-9]{32}", args.ticket or ""):
         parser.error("새 연결 번호가 필요합니다.")
-    if not re.fullmatch("[a-z_][a-z0-9_-]*", args.user):
-        parser.error("계정 이름을 확인하세요.")
     try:
+        if not args.listen and args.user is None:
+            args.user = input("라즈베리파이 SSH 계정: ").strip()
+        if args.user is not None and not re.fullmatch("[a-z_][a-z0-9_-]*", args.user):
+            parser.error("계정 이름을 확인하세요.")
         return asyncio.run(connect(args))
     except KeyboardInterrupt:
         return 130

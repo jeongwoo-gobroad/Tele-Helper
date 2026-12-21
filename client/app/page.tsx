@@ -81,7 +81,9 @@ function Brand() {
   );
 }
 
-function SignIn({ done }: { done: (token: string) => void }) {
+type Session = { token: string; loginId: string };
+
+function SignIn({ done }: { done: (session: Session) => void }) {
   const [visible, show] = useState(false),
     [busy, pending] = useState(false),
     [error, warn] = useState("");
@@ -91,7 +93,9 @@ function SignIn({ done }: { done: (token: string) => void }) {
     pending(true);
     warn("");
     try {
-      done(await login(String(form.get("id")).trim(), String(form.get("password"))));
+      const loginId = String(form.get("id")).trim();
+      const token = await login(loginId, String(form.get("password")));
+      done({ token, loginId });
     } catch (err) {
       warn(err instanceof Error ? err.message : "인증하지 못했습니다.");
     } finally {
@@ -188,7 +192,7 @@ function SignIn({ done }: { done: (token: string) => void }) {
               <ChevronDown size={17} />
             </summary>
             <p>
-              부모님이 기기에서 ‘정우한테 지원받기’를 열고 공유를 시작하면, 로그인 후 ‘연결하기’를
+              부모님이 기기에서 ‘지원받기’를 눌러 화면 공유를 시작하면, 로그인 후 ‘연결하기’를
               누르세요. 대화는 지원 이력 작성을 위해 전사될 수 있습니다.
             </p>
           </details>
@@ -207,7 +211,7 @@ function SignIn({ done }: { done: (token: string) => void }) {
 }
 
 type Mark = { type: "point" | "box"; x: number; y: number; w?: number; h?: number };
-function Desk({ token, logout }: { token: string; logout: () => void }) {
+function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
   const [maintenance, setMaintenance] = useState(false);
   const dismissMaintenance = useCallback(() => setMaintenance(false), []);
   const [phase, setPhase] = useState<"idle" | "calling" | "live">("idle");
@@ -431,7 +435,7 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
           </button>
         </div>
       </header>
-      {maintenance && <Maintenance token={token} call={call} dismiss={dismissMaintenance} />}
+      {maintenance && <Maintenance token={token} loginId={loginId} call={call} dismiss={dismissMaintenance} />}
       <main className="workspace">
         <section className="stage">
           <div className="stageTitle">
@@ -631,6 +635,6 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
 }
 
 export default function Home() {
-  const [token, set] = useState("");
-  return token ? <Desk token={token} logout={() => set("")} /> : <SignIn done={set} />;
+  const [session, setSession] = useState<Session | null>(null);
+  return session ? <Desk {...session} logout={() => setSession(null)} /> : <SignIn done={setSession} />;
 }

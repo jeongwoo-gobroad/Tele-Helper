@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtGui import QImage
 
+from .helper import helper_name, with_particle
 from .services import Services, ServiceError
 from .services import lesson
 from .store import Store
@@ -41,6 +42,7 @@ class Controller(QObject):
     def __init__(self, db_path, services=None):
         super().__init__()
         self.services = services or Services()
+        self.helper_name = helper_name(self.services.env)
         self.assist_search = self.services.env.get("TELE_OFFLINE") != "1"
         self.db = Store(db_path, default_voice=self.services.env.get("TELE_VOICE"))
         self.mock_camera = self.services.env.get("TELE_MOCK_CAMERA", "1") == "1"
@@ -167,7 +169,8 @@ class Controller(QObject):
     def _store(self, mode, messages, connected=False):
         if not messages:
             if connected:
-                self.db.save(mode, "정우와 연결", "저장된 대화나 메모가 없어요.", [])
+                title = f"{with_particle(self.helper_name, '과/와')} 연결"
+                self.db.save(mode, title, "저장된 대화나 메모가 없어요.", [])
                 self.saved.emit()
             return
         if mode == "learn" and len(messages) == 1 and messages[0].get("practice"):
@@ -180,7 +183,7 @@ class Controller(QObject):
             return
         fallback = "대화 내용을 아래에 남겼어요. 요약이 준비되지 않았어요."
         if mode == "remote" and self.services.mock:
-            self.db.save(mode, "정우의 메모", messages[-1]["content"][:180], messages)
+            self.db.save(mode, f"{self.helper_name}의 메모", messages[-1]["content"][:180], messages)
             self.saved.emit()
             return
         key = self.db.save(mode, title, fallback, messages)
@@ -339,7 +342,7 @@ class Controller(QObject):
                 self.db.save(
                     "reserve",
                     topic[:32],
-                    f"{slot}에 도움을 요청했어요. 정우의 답장을 기다려 주세요.",
+                    f"{slot}에 도움을 요청했어요. {self.helper_name}의 답장을 기다려 주세요.",
                     [],
                 )
                 self.saved.emit()
@@ -348,7 +351,7 @@ class Controller(QObject):
                     "text": "메일은 보냈어요. 이력에 저장하지 못했지만 다시 보내지 않으셔도 돼요."
                 }
             return {
-                "text": f"{slot}에 도와달라고 메일을 보냈어요. 정우의 답장을 기다려 주세요."
+                "text": f"{slot}에 도와달라고 메일을 보냈어요. {self.helper_name}의 답장을 기다려 주세요."
             }
 
         self._run("reserved", send)
@@ -427,5 +430,5 @@ class Controller(QObject):
         except Exception as exc:
             logger.warning("Action %s failed (%s)", name, type(exc).__name__)
             self.changed.emit(
-                "error", {"text": "실행할 수 없어요. 정우에게 알려 주세요."}
+                "error", {"text": f"실행할 수 없어요. {self.helper_name}에게 알려 주세요."}
             )
