@@ -233,6 +233,7 @@ class Remote:
         self.stopped = threading.Event()
         self.interrupt = None
         self.connected = False
+        self.guide = None
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
 
@@ -284,6 +285,7 @@ class Remote:
                 channel.close()
                 return
             self.connected = True
+            self.guide = channel
             self.notice("정우와 연결됐어요.")
             channel.on("message", lambda raw: self.receive(channel, raw))
             channel.on("close", self.stopped.set)
@@ -306,11 +308,19 @@ class Remote:
                 self.request, "answer", id=offer["id"], sdp=pc.localDescription.sdp
             )
             start = time.monotonic()
+            last_grid, next_grid = None, start
             while not self.stopped.is_set():
                 if pc.connectionState in ("failed", "closed") or (
                     not self.connected and time.monotonic() - start > 22
                 ):
                     break
+                if self.guide and self.guide.readyState == "open" and time.monotonic() >= next_grid:
+                    next_grid = time.monotonic() + 0.45
+                    view = self.camera.view
+                    grid = view.geometry() if view is not None else {"type": "grid", "missing": True}
+                    if grid != last_grid:
+                        self.guide.send(json.dumps(grid))
+                        last_grid = grid
                 await asyncio.sleep(0.1)
             self.notice(
                 "연결이 끝났어요. 홈으로 돌아가 주세요."

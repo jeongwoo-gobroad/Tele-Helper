@@ -85,7 +85,9 @@ nav a { text-decoration: none }
 .hero > * { min-width: 0 }
 .cad { grid-column: 2; grid-row: 1 / 3 }
 .headline { align-self: end }
-.headline .eyebrow { margin-bottom: .88rem }
+.headline .eyebrow { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .85rem; margin-bottom: .88rem }
+.release { font-size: .89rem; border-radius: 9px; background: var(--tint); padding: .25rem .65rem; text-decoration: none }
+.release:hover { text-decoration: underline }
 .lead { align-self: start }
 .lead p:first-child { font-size: 1.13rem; max-width: 26em; line-height: 1.8 }
 .actions { gap: .75rem; margin-block: 1.65rem .9rem; flex-wrap: wrap }
@@ -155,10 +157,136 @@ section {
   border-radius: 24px;
   border: 1px solid var(--line);
 }
+#tour { position: relative }
+#tour h2 { margin-bottom: .52rem }
+#tour > .annotation { text-wrap: pretty }
+#tour-view { scroll-margin-top: 1rem; margin-top: 1.65rem }
+.tour-picker { position: absolute; right: clamp(22px,3.75vw,44px); top: 3.1rem }
+.tour-pager, .tour-pager button, #tour-index button, #tour-related, #tour-dialog div { display: flex; align-items: center }
+.tour-pager { gap: .8rem; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums }
+.tour-pager button, #tour-dialog button {
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background-color: var(--paper);
+  min-height: 44px;
+  min-width: 44px;
+  justify-content: center;
+}
+#previous svg { transform: rotate(180deg) }
+#tour-select { display: none }
+.tour-layout, #tour-example {
+  display: grid;
+  grid-template-columns: minmax(12.2rem,20%) minmax(0,1fr);
+  gap: clamp(1.2rem,2.6vw,2.2rem);
+}
+#tour-index { align-self: start }
+#tour-index strong { display: block; color: var(--soft); font-size: .85rem; padding: 0 .75rem .45rem }
+#tour-index button + strong { margin-top: .9rem; padding-top: .85rem; border-top: 1px solid var(--line) }
+#tour-index button {
+  gap: .68rem;
+  min-height: 44px;
+  width: 100%;
+  padding: .45rem .75rem;
+  line-height: 1.36;
+  border-radius: 12px;
+  text-align: left;
+  color: var(--text);
+  font-size: .95rem;
+  font-weight: 600;
+}
+#tour-index button:hover, .tour-pager button:hover, #tour-dialog button:hover { color: var(--link); background-color: var(--panel) }
+#tour-index button[aria-pressed="true"] { background-color: var(--tint); color: var(--link); font-weight: 720 }
+#tour-example { grid-template-columns: minmax(0,1.03fr) minmax(0,1fr) }
+.tour-art {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .7rem;
+  padding: 1.45rem 1rem .8rem;
+  border-radius: 20px;
+  background-color: var(--panel);
+  background-image: radial-gradient(#6491bd38 .85px, transparent 1px);
+  background-size: 17px 17px;
+}
+.tour-frame {
+  position: relative;
+  width: min(100%,18.75rem);
+  border-radius: 15px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px #132b4c24, 0 14px 30px -14px #132b4c44, 0 0 0 1px #6491bd26;
+}
+#tour-image { display: block; width: 100%; height: auto }
+/* 720 × 1280 홈 화면에서 메뉴가 차지하는 비율을 그대로 써요. */
+#tour-tiles:not([hidden]) {
+  position: absolute;
+  inset: 14.14% 4.44% 10.55%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 269fr 269fr 269fr 100fr;
+  gap: 2% 2.9%;
+}
+#tour-tiles button { border-radius: 12px; padding: 0 }
+#tour-tiles button:is(:hover,:focus-visible) { box-shadow: inset 0 0 0 3px #4492ff; background: #4c92f11c; outline: 0 }
+#tour-enlarge:not([hidden]), #tour-related {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  padding: .48rem .9rem;
+  min-height: 42px;
+  border-radius: 12px;
+  font-size: .94rem;
+  font-weight: 660;
+  background: var(--tint);
+  color: var(--link);
+}
+#tour-enlarge:not([hidden]) { background: var(--paper); color: var(--text); border: 1px solid var(--line) }
+#tour-enlarge:hover, #tour-related:hover { text-decoration: underline; text-underline-offset: .2em }
+.tour-guide { align-self: center }
+.tour-guide h3 { font-size: clamp(1.25rem,2vw,1.55rem) }
+#tour-steps { padding: 0; margin-block: 1.5rem; display: grid; gap: 1.1rem; list-style: none; counter-reset: instruction }
+#tour-steps li { display: flex; gap: .66rem; counter-increment: instruction; text-wrap: pretty; color: var(--text) }
+#tour-steps li::before {
+  content: counter(instruction);
+  flex: 0 0 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: .88rem;
+  font-weight: 680;
+  text-align: center;
+  line-height: 1.6rem;
+  color: var(--link);
+}
+.wide #tour-example { grid-template-columns: 1fr }
+.wide .tour-frame { width: 100%; border-radius: 10px }
+.wide .tour-art { padding: 1rem 1rem .65rem }
+.wide #tour-steps { grid-template-columns: repeat(3,1fr); margin-block: 1rem }
+#tour-dialog { padding: 0; border: 0; border-radius: 16px; color: var(--ink); background: var(--paper); max-width: 96vw }
+#tour-dialog::backdrop { background: #061126ca }
+#tour-dialog div { gap: .8rem; padding: .5rem .7rem .5rem 1rem; font-size: .94rem }
+#tour-dialog a { margin-left: auto }
+#tour-dialog button { border-radius: 10px; padding: .4rem .6rem }
+#tour-dialog img { display: block; margin: auto; max-width: 100%; max-height: calc(94vh - 65px); max-height: calc(94dvh - 65px) }
+body:has(#tour-dialog[open]) { overflow: hidden }
+.tour-picker select:focus-visible { outline: 3px solid var(--link); outline-offset: 3px }
 .steps,dl,.setup-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; margin-top: 1.5rem }
 article, dl > div { border-radius: 17px; background: var(--panel); padding: clamp(18px,2vw,24px) }
 article svg,.feature svg { display: block; width: 1.8rem; height: 1.8rem; color: var(--link); margin-bottom: 1rem }
 article p, .feature p { font-size: 1rem }
+.updates { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.6rem 3rem; margin-top: 1.7rem }
+.updates article { display: grid; grid-template-columns: auto 1fr; align-content: start; align-items: center; gap: .75rem; border-radius: 0; background: transparent; padding: 0 }
+.updates article:nth-child(n+3) { border-top: 1px solid var(--line); padding-top: 1.6rem }
+.updates svg { width: 3rem; height: 3rem; padding: .65rem; background: var(--tint); border-radius: 14px; margin: 0 }
+.updates h3 { margin: 0 }
+.updates p { grid-column: 1 / -1 }
+.updates article:first-child svg { background: #eee9ff; color: #5a3fa6 }
+.updates article:nth-child(2) svg { background: #ffefd8; color: #874807 }
+.updates article:last-child svg { background: #dff5ed; color: #00634e }
+.levels { display: flex; flex-wrap: wrap; gap: 0 1.25rem }
+.levels span { white-space: nowrap }
+.privacy { padding-top: 1.5rem; border-top: 1px solid var(--line) }
 .split { display: grid; grid-template-columns: 1.38fr 1fr; gap: 2rem; align-items: center }
 .feature { display: flex; align-items: flex-start; gap: 1rem; margin-top: 1.7rem }
 .feature svg { width: 2.75rem; height: 2.75rem; padding: .58rem; background: var(--tint); border-radius: 12px }
@@ -192,6 +320,22 @@ footer span { margin-right: auto; font-weight: 680 }
   .drag-hint { display: none !important }
   .steps,dl { gap: .7rem }
   .button { padding-inline: 1rem }
+  #tour-index { display: none }
+  .tour-layout { display: block }
+  .tour-picker { position: static; display: flex; gap: .7rem; justify-content: space-between; align-items: center; margin-bottom: 1rem }
+  #tour-select {
+    display: block;
+    width: min(55%,18rem);
+    min-width: 0;
+    padding: .48rem .7rem;
+    font: inherit;
+    font-weight: 650;
+    min-height: 46px;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
 }
 @media (max-width: 51rem) {
   nav { flex-wrap: wrap; padding-block: .9rem .55rem }
@@ -203,6 +347,8 @@ footer span { margin-right: auto; font-weight: 680 }
   .stage { aspect-ratio: 1.18 }
   .lead p:first-child { max-width: none }
   .steps, dl { grid-template-columns: 1fr }
+  .updates { grid-template-columns: 1fr; gap: 1.2rem }
+  .updates article + article { border-top: 1px solid var(--line); padding-top: 1.2rem }
   .steps article { display: grid; grid-template-columns: auto 1fr; column-gap: .92rem }
   .steps svg { width: 1.48rem; height: 1.48rem; margin: 0 }
   .steps p { grid-column: 2 }
@@ -211,6 +357,7 @@ footer span { margin-right: auto; font-weight: 680 }
   dd { margin-top: 0 }
   .actions { margin-top: 1.15rem }
   .button { flex: 1 1 max-content }
+  .wide #tour-steps { grid-template-columns: 1fr }
 }
 @media (max-width: 38rem) {
   .brand { font-size: 1.18rem }
@@ -229,8 +376,26 @@ footer span { margin-right: auto; font-weight: 680 }
   .feature { gap: .75rem }
   .feature svg { width: 2.35rem; height: 2.35rem; padding: .45rem }
   #device .text-link { display: block; margin: auto; padding-block: .25rem }
+  #tour-view { margin-top: 1.1rem }
+  #tour-example { grid-template-columns: minmax(0,1fr) }
+  .tour-picker { gap: .5rem; position: sticky; top: 0; z-index: 1; background: var(--paper); padding-block: .5rem }
+  .tour-pager { display: contents }
+  #tour-count { display: none }
+  #previous { order: -1 }
+  #tour-select { flex: 1; padding-inline: .4rem }
+  .tour-art { padding: 1rem .65rem .65rem }
+  .wide .tour-art { padding: .55rem }
+  .tour-guide .eyebrow { margin-bottom: .3rem }
+  #tour-steps { margin-block: 1rem; gap: .84rem }
+  #tour-related { width: 100% }
+  #tour-dialog div { gap: .4rem; line-height: 1.35 }
+  #tour-dialog a, #tour-dialog button { flex-shrink: 0; font-size: .86rem }
 }
 @media (max-width: 23rem) {
+  .tour-picker { flex-wrap: wrap }
+  #tour-select { flex: 1 0 100% }
+  #previous { order: 0 }
+  #tour-count { display: block; font-size: .88rem }
   .links a, .views button { font-size: .84rem }
   .stage { aspect-ratio: .92 }
   .views:lang(en) button { padding-inline: .4rem }

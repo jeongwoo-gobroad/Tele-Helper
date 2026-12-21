@@ -6,12 +6,23 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+VOICES = ("marin", "cedar", "alloy", "coral", "ash", "sage")
+DEFAULTS = {
+    "font": 100, "volume": 70, "gain": 100, "theme": "light", "idle_minutes": 5,
+    "ai_speed": 100, "ai_volume": 100, "ai_voice": "marin", "deep_after": 2,
+}
+LIMITS = {
+    "font": (90, 120), "volume": (0, 100), "gain": (0, 150), "idle_minutes": (0, 120),
+    "ai_speed": (70, 130), "ai_volume": (0, 100), "deep_after": (0, 10),
+}
+
 
 class Store:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, default_voice=None):
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.path = path
-        with closing(sqlite3.connect(path)) as db:
+        self.default_voice = default_voice if default_voice in VOICES else DEFAULTS["ai_voice"]
+        with closing(sqlite3.connect(path)) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS history (
                     id INTEGER PRIMARY KEY, date TEXT NOT NULL, mode TEXT NOT NULL,
@@ -21,6 +32,20 @@ class Store:
                     id INTEGER PRIMARY KEY, font INTEGER, volume INTEGER, gain INTEGER
                 );
             """)
+            # 이전 기기의 소리·글자 설정과 대화 이력은 그대로 둔다.
+            columns = {row[1] for row in db.execute("PRAGMA table_info(settings)")}
+            if "theme" not in columns:
+                db.execute("ALTER TABLE settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'light'")
+            if "idle_minutes" not in columns:
+                db.execute("ALTER TABLE settings ADD COLUMN idle_minutes INTEGER NOT NULL DEFAULT 5")
+            if "ai_speed" not in columns:
+                db.execute("ALTER TABLE settings ADD COLUMN ai_speed INTEGER NOT NULL DEFAULT 100")
+            if "ai_volume" not in columns:
+                db.execute("ALTER TABLE settings ADD COLUMN ai_volume INTEGER NOT NULL DEFAULT 100")
+            if "ai_voice" not in columns:
+                db.execute("ALTER TABLE settings ADD COLUMN ai_voice TEXT")
+            if "deep_after" not in columns:
+                db.execute("ALTER TABLE settings ADD COLUMN deep_after INTEGER NOT NULL DEFAULT 2")
         path.chmod(0o600)
 
     def run(self, sql, *values):
@@ -33,20 +58,39 @@ class Store:
                 else result.lastrowid
             )
 
+    def _stored(self):
+        data = self.run(
+            "SELECT font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,deep_after "
+            "FROM settings WHERE id=1"
+        )
+        return data[0] if data else dict(DEFAULTS, ai_voice=None)
+
     def preferences(self):
-        data = self.run("SELECT font,volume,gain FROM settings WHERE id=1")
-        return data[0] if data else {"font": 100, "volume": 70, "gain": 100}
+        values = self._stored()
+        if values["ai_voice"] not in VOICES:
+            values["ai_voice"] = self.default_voice
+        return values
 
     def update(self, data):
-        font, volume, gain = [
-            max(low, min(high, int(data[key])))
-            for key, low, high in (
-                ("font", 90, 120),
-                ("volume", 0, 100),
-                ("gain", 0, 150),
-            )
-        ]
-        self.run("INSERT OR REPLACE INTO settings VALUES (1,?,?,?)", font, volume, gain)
+        values = self._stored()
+        if data.get("theme") in ("light", "dark", "auto"):
+            values["theme"] = data["theme"]
+        # 목소리를 고르기 전에는 NULL로 두어 다른 설정을 바꿔도 환경값을 따릅니다.
+        if data.get("ai_voice") in VOICES:
+            values["ai_voice"] = data["ai_voice"]
+        for key, (low, high) in LIMITS.items():
+            if key in data:
+                values[key] = max(low, min(high, int(data[key])))
+                if key in ("ai_speed", "ai_volume"):
+                    values[key] = (values[key] + 5) // 10 * 10
+        self.run(
+            "INSERT OR REPLACE INTO settings "
+            "(id,font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,deep_after)"
+            " VALUES (1,?,?,?,?,?,?,?,?,?)",
+            values["font"], values["volume"], values["gain"],
+            values["theme"], values["idle_minutes"], values["ai_speed"], values["ai_volume"],
+            values["ai_voice"], values["deep_after"],
+        )
         return self.preferences()
 
     def save(self, mode, title, summary, messages):

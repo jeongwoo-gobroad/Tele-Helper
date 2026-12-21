@@ -46,7 +46,38 @@ def _connect(key, model):
         raise ServiceError(_AUDIO_ERROR) from None
 
 
-def _read_aloud(connection, text, voice, cancelled):
+def _set_speed(connection, speed, cancelled):
+    # 낭독을 시작하기 전에 세션의 속도 변경을 확인해요.
+    event = {
+        "type": "session.update",
+        "session": {"type": "realtime", "audio": {"output": {"speed": speed / 100}}},
+    }
+    connection.send(json.dumps(event))
+    deadline = time.monotonic() + 12
+    while not cancelled.is_set() and time.monotonic() < deadline:
+        reply = json.loads(connection.recv())
+        if reply["type"] == "session.updated":
+            applied = reply["session"]["audio"]["output"]["speed"]
+            if math.isclose(applied, speed / 100, abs_tol=1e-5):
+                return
+            break
+        if reply["type"] == "error":
+            break
+    if not cancelled.is_set():
+        raise ServiceError("AI 목소리 빠르기를 바꾸지 못했어요. 설정을 확인해 주세요.")
+
+
+def _scale_pcm(pcm, volume):
+    if volume == 100:
+        return pcm
+    # 시스템이나 통화 음량은 그대로 두고 낭독 신호만 줄여요.
+    import numpy as np
+
+    samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32)
+    return np.rint(samples * (volume / 100)).astype("<i2").tobytes()
+
+
+def _read_aloud(connection, text, voice, cancelled, speed=100):
     import websocket
 
     event = {
@@ -67,6 +98,10 @@ def _read_aloud(connection, text, voice, cancelled):
     pcm = bytearray()
     deadline = time.monotonic() + 60
     try:
+        if speed != 100:
+            _set_speed(connection, speed, cancelled)
+        if cancelled.is_set():
+            return b""
         connection.send(json.dumps(event, ensure_ascii=False))
         while not cancelled.is_set() and time.monotonic() < deadline:
             reply = json.loads(connection.recv())
@@ -98,6 +133,10 @@ class Voice:
         self._recorder = self._stream = None
         self._player = self._connection = None
         self._cancelled = threading.Event()
+
+    @property
+    def audio_active(self) -> bool:
+        return self._recording or self._connection is not None or self._player is not None
 
     def start_recording(self) -> None:
         self.stop_speaking()
@@ -153,10 +192,12 @@ class Voice:
     def cancel_recording(self) -> None:
         self._finish(True)
 
-    def transcribe(self, wav: bytes, language: str = "ko") -> str:
+    def transcribe(self, wav: bytes, language: str = "ko", *, scenario: str = "") -> str:
         if not wav or len(wav) > 25_000_000:
             raise ServiceError("음성을 다시 짧게 녹음해 주세요.")
         if self.mock or wav == _MOCK_WAV:
+            if scenario == "chat" and not self.env.get("TELE_MOCK_TRANSCRIPT"):
+                return "사과 두 개와 배 세 개를 그림으로 비교해 주세요."
             return self.env.get("TELE_MOCK_TRANSCRIPT") or {
                 "en": "Hello.", "영어": "Hello.", "ja": "こんにちは。", "일본어": "こんにちは。",
             }.get(language, "사진을 보고 싶어요.")
@@ -180,15 +221,20 @@ class Voice:
                 except OSError:
                     pass
 
-    def speak(self, text: str) -> None:
+    def speak(self, text: str, *, ai_voice: str | None = None,
+              ai_speed: int = 100, ai_volume: int = 100) -> None:
         if not text.strip():
             return
         self.stop_speaking()
+        if ai_speed not in range(70, 131, 10) or ai_volume not in range(0, 101, 10):
+            raise ServiceError("AI 목소리 설정을 확인해 주세요.")
+        voice = ai_voice or self.env.get("TELE_VOICE") or "marin"
         with self._lock:
-            if self._recording:
+            if self._recording or not ai_volume:
                 return
             if self.mock:
-                self.last_pcm = _TONE
+                length = round(len(_TONE) / 2 * 100 / ai_speed) * 2
+                self.last_pcm = _scale_pcm((_TONE * 2)[:length], ai_volume)
                 self.last_spoken = text
                 return
             cancelled = self._cancelled = threading.Event()
@@ -198,7 +244,7 @@ class Voice:
                 if cancelled.is_set():
                     return
                 self._connection = connection
-            pcm = _read_aloud(connection, text[:1000], self.env.get("TELE_VOICE") or "marin", cancelled)
+            pcm = _read_aloud(connection, text[:1000], voice, cancelled, ai_speed)
         finally:
             with self._lock:
                 if self._connection is connection:
@@ -215,7 +261,7 @@ class Voice:
                     ["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", "24000"],
                     stdin=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 )
-            player.communicate(pcm, timeout=130)
+            player.communicate(_scale_pcm(pcm, ai_volume), timeout=130)
             if player.returncode and not cancelled.is_set():
                 raise ServiceError(_AUDIO_ERROR)
         except (OSError, subprocess.TimeoutExpired):

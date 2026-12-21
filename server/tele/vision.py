@@ -5,6 +5,7 @@ import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
 
 import cv2
 import numpy as np
@@ -123,7 +124,24 @@ class Detector:
         return None
 
 
-def crop(frame, box):
+class PhoneView(NamedTuple):
+    frame: np.ndarray
+    bounds: tuple[int, int, int, int]
+
+    @property
+    def phone(self):
+        x, y, w, h = self.bounds
+        return self.frame[y : y + h, x : x + w]
+
+    def geometry(self):
+        x, y, w, h = self.bounds
+        return {
+            "type": "grid", "x": x / WIDTH, "y": y / HEIGHT,
+            "w": w / WIDTH, "h": h / HEIGHT, "columns": grid_shape(self.phone)[0],
+        }
+
+
+def phone_view(frame, box):
     x1, y1, x2, y2 = map(round, box)
     roi = frame[y1:y2, x1:x2]
     if roi.size == 0:
@@ -134,21 +152,35 @@ def crop(frame, box):
     w, h = round(roi.shape[1] * scale), round(roi.shape[0] * scale)
     x, y = (WIDTH - w) // 2, (HEIGHT - h) // 2
     out[y : y + h, x : x + w] = cv2.resize(roi, (w, h), interpolation=cv2.INTER_AREA)
-    return out
+    return PhoneView(out, (x, y, w, h))
 
 
-def grid_image(frame):
+def crop(frame, box):
+    return phone_view(frame, box).frame
+
+
+def grid_shape(frame):
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     edges = cv2.Canny(gray, 60, 140)
     density = cv2.countNonZero(edges) / edges.size
     cols = 8 if density > 0.065 else 4 if density > 0.018 else 2
-    rows = cols * 2
+    h, w = gray.shape
+    # 여백을 뺀 전화기에서 칸의 너비에 가장 가까운 높이를 골라요.
+    target = h * cols / w
+    low = max(1, int(target))
+    rows = min((low, low + 1), key=lambda n: abs(h / n - w / cols))
+    return cols, rows
+
+
+def grid_image(frame):
+    cols, rows = grid_shape(frame)
     layer = frame.copy()
-    step = WIDTH // cols
+    height, width = frame.shape[:2]
     for y in range(rows):
         for x in range(cols):
-            a, b = x * step, y * step
-            cv2.rectangle(layer, (a, b), (a + step, b + step), (183, 82, 5), 2)
+            a, b = round(x * width / cols), round(y * height / rows)
+            end = (round((x + 1) * width / cols) - 1, round((y + 1) * height / rows) - 1)
+            cv2.rectangle(layer, (a, b), end, (183, 82, 5), 1)
             cv2.rectangle(layer, (a + 1, b + 1), (a + 31, b + 18), (125, 48, 0), -1)
             cv2.putText(
                 layer,
@@ -166,14 +198,18 @@ def grid_image(frame):
     )
 
 
-def cell_mark(cell, grid):
+def cell_mark(cell, grid, bounds=(0, 0, WIDTH, HEIGHT)):
     if not cell:
         return None
     cols, rows = grid
     x, y = ord(cell[0]) - 65, int(cell[1:]) - 1
     if not (0 <= x < cols and 0 <= y < rows):
         return None
-    return dict(type="box", x=x / cols, y=y / rows, w=1 / cols, h=1 / rows)
+    left, top, w, h = bounds
+    return dict(
+        type="box", x=(left + x * w / cols) / WIDTH, y=(top + y * h / rows) / HEIGHT,
+        w=w / cols / WIDTH, h=h / rows / HEIGHT,
+    )
 
 
 def annotated(frame, mark):
@@ -199,12 +235,17 @@ class Camera:
     def __init__(self, mock, error):
         self.mock = mock
         self.error = error
-        self.latest = None
+        self.view = None
         self.mark = None
         self.closed = threading.Event()
         self._detector = ThreadPoolExecutor(max_workers=1)
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
+
+    @property
+    def latest(self):
+        view = self.view
+        return view.frame if view is not None else None
 
     def _run(self):
         camera = None
@@ -213,7 +254,7 @@ class Camera:
                 frame, box = mock_camera()
                 detected = Detector().locate(frame) if MODEL.exists() else None
                 if not self.closed.is_set():
-                    self.latest = crop(frame, box if detected is None else detected)
+                    self.view = phone_view(frame, box if detected is None else detected)
                 return
             from picamera2 import Picamera2
 
@@ -242,17 +283,17 @@ class Camera:
                     if check is not None:
                         found = check.result()
                         if found is None:
-                            tracked = self.latest = self.mark = None
+                            tracked = self.view = self.mark = None
                         elif tracked is None or np.max(abs(found - tracked)) > 40:
                             tracked = found
                         else:
                             tracked = tracked * 0.65 + found * 0.35
                     check = self._detector.submit(net.locate, frame)
                 if tracked is not None:
-                    self.latest = crop(frame, tracked)
+                    self.view = phone_view(frame, tracked)
                 self.closed.wait(0.035)
         except Exception:
-            self.latest = None
+            self.view = None
             if not self.closed.is_set():
                 self.error("카메라 연결과 전화기 인식 파일을 확인해 주세요.")
         finally:
@@ -260,12 +301,13 @@ class Camera:
                 camera.close()
 
     def snapshot(self):
-        if self.latest is None:
+        view = self.view
+        if view is None:
             raise ServiceError(ALIGN)
-        return grid_image(self.latest)
+        return view
 
     def close(self):
         self.closed.set()
-        self.latest = None
+        self.view = None
         self.mark = None
         self._detector.shutdown(wait=False, cancel_futures=True)

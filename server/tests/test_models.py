@@ -53,6 +53,9 @@ class ModelRequests(unittest.TestCase):
             self.assertEqual(payload["model"], "gpt-6-luna")
             self.assertEqual(payload["reasoning"], {"effort": "low"})
             self.assertIn({"type": "web_search"}, payload["tools"])
+            instructions = " ".join(payload["instructions"].split())
+            self.assertIn("chart로 막대그래프", instructions)
+            self.assertIn("반복해 막대를 그리거나 표를 넣지 마세요", instructions)
             self.assertEqual(payload["include"], ["web_search_call.action.sources"])
             self.assertEqual(payload["max_tool_calls"], 3)
             fmt = payload["text"]["format"]

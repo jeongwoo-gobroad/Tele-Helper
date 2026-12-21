@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tele-helper-ssh"
+version = "1.1.0"
+description = "Paired PC connector for the Tele Helper Raspberry Pi"
+requires-python = ">=3.11"
+license = "GPL-3.0-only"
+dependencies = ["aiortc>=1.18,<2", "cryptography>=46,<50", "requests>=2.32,<3"]
+
+[project.scripts]
+tele-ssh = "tele_ssh:main"
+
+[tool.setuptools]
+packages = ["tele_ssh", "tele_ssh_link"]
+package-dir = { tele_ssh = "client/maintenance/tele_ssh", tele_ssh_link = "server/tele/ssh_link" }

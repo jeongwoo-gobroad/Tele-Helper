@@ -48,7 +48,7 @@ class AssistantTest(unittest.TestCase):
     def test_only_current_assistance_image_and_valid_grid(self, send):
         service = Services({})
         transcript = [{"role": "system", "content": "skip me"}, *QUESTION]
-        for grid, last in [((2, 4), "B4"), ((4, 8), "D8"), ((8, 16), "H16")]:
+        for grid, last in [((2, 4), "B4"), ((4, 8), "D8"), ((8, 16), "H16"), ((4, 9), "D9"), ((8, 20), "H20")]:
             send.return_value = reply({"text": "오른쪽이에요.", "cell": last})
             result = service.ask("assist", transcript, image=b"jpeg", grid=grid)
             self.assertEqual(result["cell"], last)
@@ -100,6 +100,15 @@ class AssistantTest(unittest.TestCase):
         summary = {"title": "와이파이 연결", "summary": "설정에서 무선 인터넷을 켰어요."}
         send.return_value = reply(summary)
         self.assertEqual(service.summary("remote", QUESTION), summary)
+        service.summary("chat", [*QUESTION, {
+            "role": "assistant", "content": "위성 수를 비교했어요.",
+            "chart": [{"label": "지구", "value": 1}, {"label": "화성", "value": 2}],
+            "sources": [{"title": "NASA", "url": "https://example.org/private-link"}],
+        }])
+        record = send.call_args.kwargs["json"]["input"][0]["content"]
+        self.assertIn("displayed_chart", record)
+        self.assertIn("NASA", record)
+        self.assertNotIn("private-link", record)
         send.return_value["status"] = "incomplete"
         with self.assertRaises(ServiceError):
             service.summary("remote", QUESTION)
@@ -203,6 +212,51 @@ class ReservationTest(unittest.TestCase):
         with self.assertRaises(ServiceError):
             self.mail.reserve("사진", "내일\nCc: other@example.org")
         self.assertEqual(api.call_count, 2)
+
+    def check_send_error(self, response, phrase):
+        with (
+            patch("tele.services.gmail._access_token", return_value="private"),
+            patch("tele.services.gmail.verified_sender"),
+            patch("requests.request", side_effect=[response]) as send,
+        ):
+            with self.assertRaisesRegex(ServiceError, phrase) as failure:
+                self.mail.reserve("사진 보기", "오후 세 시")
+            self.assertNotIn("private", str(failure.exception))
+            send.assert_called_once()
+            self.assertFalse(send.call_args.kwargs["allow_redirects"])
+
+    def test_gmail_rejection_guidance(self):
+        for status, fields, phrase in [
+            (403, {"details": [{"reason": "SERVICE_DISABLED",
+                               "metadata": {"service": "gmail.googleapis.com", "consumer": "private"}}],
+                   "status": "PERMISSION_DENIED"}, "Gmail API"),
+            (403, {"errors": [{"reason": "accessNotConfigured"}]}, "Gmail API"),
+            (403, {"errors": [{"reason": "insufficientPermissions"}]}, "권한"),
+            (401, {"status": "UNAUTHENTICATED"}, "다시 연결"),
+            (429, {"status": "RESOURCE_EXHAUSTED"}, "나중에"),
+            (403, {"errors": [{"reason": "userRateLimitExceeded"}]}, "나중에"),
+            (400, {"status": "INVALID_ARGUMENT"}, "예약 설정"),
+        ]:
+            with self.subTest(status=status, fields=fields):
+                response = requests.Response()
+                response.status_code = status
+                response._content = json.dumps({"error": {"code": status, "message": "private", **fields}}).encode()
+                self.check_send_error(response, phrase)
+
+    def test_gmail_uncertain_response_never_retried(self):
+        for status, body in [
+            (200, b'{"id":" "}'), (200, b"null"), (200, b"private"),
+            (200, b'{"id":"private","error":{"code":403}}'),
+            (403, b"private"), (403, b'{"error": {"details": null, "errors": [{}]}}'),
+            (403, b'{"error":{"code":500}}'), (408, b'{"error":{"code":408}}'),
+            (503, b'{"error":{"code":503, "status":"RESOURCE_EXHAUSTED"}}'),
+        ]:
+            with self.subTest(status=status, body=body):
+                response = requests.Response()
+                response.status_code = status
+                response._content = body
+                self.check_send_error(response, "알 수 없어요")
+        self.check_send_error(requests.Timeout("private"), "알 수 없어요")
 
     @patch("tele.services.authorize._code", return_value=("code", "redirect"))
     @patch("tele.services.authorize.request_json")

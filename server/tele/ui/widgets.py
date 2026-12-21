@@ -2,26 +2,54 @@
 
 from datetime import datetime
 
-from PyQt6.QtCore import QRectF, QSize, Qt, QTimer, QUrl
+import qrcode
+from PyQt6.QtCore import QObject, QRectF, QSize, Qt, QThreadPool, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import (
-    QColor, QDesktopServices, QFont, QFontDatabase, QFontMetrics, QPainter, QPen,
+    QColor, QFont, QFontDatabase, QFontMetrics, QImage, QPainter, QPen, QPixmap,
 )
 from PyQt6.QtWidgets import (
-    QAbstractButton, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+    QAbstractButton, QCheckBox, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
     QScroller, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from .icons import icon
 
-INK = "#192438"
-SUBTLE = "#465c75"
-BLUE = "#075fc8"
-WHITE = "#ffffff"
-RED = "#b72d3c"
-PAPER = "#f2f6fb"
-PALE = "#e3efff"
-LINE = "#d6e0ed"
-TEAL = "#087364"
+INK = "ink"
+SUBTLE = "subtle"
+BLUE = "blue"
+RED = "red"
+TEAL = "teal"
+
+# 같은 의미의 색을 라이트와 다크 순서로 묶는다.
+COLORS = {
+    INK: ("#192438", "#f1f6ff"),
+    SUBTLE: ("#465c75", "#b7c7db"),
+    BLUE: ("#0759bd", "#93c7ff"),
+    RED: ("#b72d3c", "#ff9ca9"),
+    TEAL: ("#087364", "#75decb"),
+    "purple": ("#6a49b0", "#cdb3ff"),
+    "amber": ("#924c10", "#ffc985"),
+    "steel": ("#425b80", "#b6c9ed"),
+    "paper": ("#f2f6fb", "#0e1522"),
+    "surface": ("#ffffff", "#1a2639"),
+    "line": ("#d6e0ed", "#35455c"),
+    "preview": ("#dfe9f5", "#101c2e"),
+    "track": ("#e8eef6", "#314460"),
+    "scroll": ("#8499b1", "#667d9b"),
+    "pale": ("#e3efff", "#213c5e"),
+    "mint": ("#def5ee", "#153f41"),
+    "lilac": ("#f0eaff", "#3a3057"),
+    "sand": ("#fff0d9", "#4b3627"),
+    "silver": ("#e7edf7", "#2c3b53"),
+    "primary": ("#075fc8", "#195eb9"),
+    "primaryDown": ("#034893", "#134987"),
+    "danger": ("#b72d3c", "#ac3147"),
+    "dangerDown": ("#891828", "#85253a"),
+    "pressed": ("#dbe8f6", "#32465f"),
+    "disabled": ("#52647a", "#a2b2c9"),
+    "disabledBg": ("#e5ebf2", "#2b394e"),
+    "white": ("#ffffff", "#ffffff"),
+}
 CENTER = Qt.AlignmentFlag.AlignCenter
 LEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 STRETCH = QSizePolicy.Policy.Expanding
@@ -29,14 +57,22 @@ COMPACT = QSizePolicy.Policy.Fixed
 
 # 버튼의 이름과 두 줄로 보일 내용을 함께 둔다.
 MENU = {
-    "remote": ("정우한테", "지원받기", BLUE, PALE),
-    "reserve": ("정우한테", "지원예약", BLUE, PALE),
-    "assist": ("AI한테", "지원받기", TEAL, "#def5ee"),
-    "chat": ("AI와", "대화하기", "#6a49b0", "#f0eaff"),
-    "learn": ("AI와", "외국어 학습하기", "#924c10", "#fff0d9"),
-    "history": ("지원", "이력 보기", "#425b80", "#e7edf7"),
-    "settings": ("", "설정", SUBTLE, PAPER),
-    "shutdown": ("", "종료", RED, PAPER),
+    "remote": ("정우한테", "지원받기", BLUE, "pale"),
+    "reserve": ("정우한테", "지원예약", BLUE, "pale"),
+    "assist": ("AI한테", "지원받기", TEAL, "mint"),
+    "chat": ("AI와", "대화하기", "purple", "lilac"),
+    "learn": ("AI와", "외국어 학습하기", "amber", "sand"),
+    "history": ("지원", "이력 보기", "steel", "silver"),
+    "settings": ("", "설정", SUBTLE, "paper"),
+    "shutdown": ("", "종료", RED, "paper"),
+}
+
+BUTTONS = {
+    "primary": ("white", "primary", "primaryDown"),
+    "danger": ("white", "danger", "dangerDown"),
+    "white": (INK, "surface", "pressed"),
+    "soft": (BLUE, "pale", "pressed"),
+    "plain": (INK, "surface", "pale"),
 }
 
 
@@ -62,10 +98,57 @@ class Style:
     def __init__(self, size: QSize, font_percent: int):
         self.scale = min(size.width() / 720, size.height() / 1280)
         self.font_percent = font_percent
+        self.dark = None
         families = QFontDatabase.families()
         self.family = next((name for name in (
             "Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", "NanumGothic"
         ) if name in families), "Sans Serif")
+
+    def apply(self, window, dark):
+        if self.dark == dark:
+            return
+        self.dark = dark
+        c = self.colors = {name: pair[int(dark)] for name, pair in COLORS.items()}
+        rules = f"""
+            QWidget#tele, QScrollArea, QWidget#feed {{ background:{c['paper']}; border:0; }}
+            QScrollBar:vertical {{ width:8px; background:transparent; }}
+            QScrollBar::handle:vertical {{ min-height:30px; background:{c['scroll']}; border-radius:4px; }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height:0; }}
+            QFrame#footer {{ background:{c['surface']}; border-top:1px solid {c['line']}; }}
+            QFrame#divider {{ background:{c['scroll']}; }}
+            QFrame#panel {{ background:{c['surface']}; border-radius:{self.px(24)}px; }}
+            QFrame#panel[own="true"] {{ background:{c['pale']}; }}
+            QLabel {{ color:{c[INK]}; background:transparent; border:0; }}
+            QLabel#preview {{ background:{c['preview']}; border-radius:{self.px(28)}px; }}
+            QPushButton {{ border-radius:{self.px(21)}px; padding:0; }}
+        """
+        for ink in (SUBTLE, BLUE, RED, TEAL):
+            rules += f'QLabel[ink="{ink}"] {{color:{c[ink]};}}'
+        for tone, (fg, bg, pressed) in BUTTONS.items():
+            edge = "line" if tone == "white" else bg
+            selector = f'QPushButton[tone="{tone}"]'
+            rules += f"""
+                {selector} {{ color:{c[fg]}; background:{c[bg]}; border:1px solid {c[edge]}; }}
+                {selector}:pressed {{ background:{c[pressed]}; }}
+                {selector}:disabled {{ color:{c['disabled']}; background:{c['disabledBg']};
+                                       border-color:{c['disabledBg']}; }}
+            """
+        # 일몰에 통화와 작성 중인 문장이 끊기지 않도록 기존 화면에 색만 입힌다.
+        window.setStyleSheet(rules)
+        for widget in window.findChildren(QWidget):
+            if widget.property("art"):
+                self.draw_icon(widget, widget.property("art"))
+        window.update()
+
+    def draw_icon(self, widget, name):
+        widget.setProperty("art", name)
+        if isinstance(widget, QLabel):
+            side = widget.width()
+            image = icon(name, self.colors[widget.property("tint")], side)
+            widget.setPixmap(image.pixmap(side, side))
+        else:
+            color = self.colors[BUTTONS[widget.property("tone")][0]]
+            widget.setIcon(icon(name, color, self.px(34)))
 
     def px(self, value: int) -> int:
         return max(1, round(value * self.scale))
@@ -89,7 +172,7 @@ class Style:
         label.setFont(self.font(size, bold))
         label.setAlignment(align)
         label.setWordWrap(wrap)
-        label.setStyleSheet(f"color:{color};background:transparent;border:0;")
+        label.setProperty("ink", color)
         label.setSizePolicy(QSizePolicy.Policy.Ignored if wrap else STRETCH,
                             QSizePolicy.Policy.Preferred)
         return label
@@ -97,22 +180,15 @@ class Style:
     def glyph(self, name, size, color=BLUE):
         label = QLabel()
         side = self.px(size)
-        label.setPixmap(icon(name, color, side).pixmap(side, side))
         label.setFixedSize(side, side)
-        label.setStyleSheet("background:transparent;border:0;")
+        label.setProperty("tint", color)
+        self.draw_icon(label, name)
         return label
 
     def button(self, text, callback, *, tone="white", image="", height=84,
                size=29, width=0, name=""):
-        fg, bg, pressed = {
-            "primary": (WHITE, BLUE, "#034893"),
-            "danger": (WHITE, RED, "#891828"),
-            "white": (INK, WHITE, "#dbe8f6"),
-            "soft": (BLUE, PALE, "#c6dfff"),
-            "plain": (INK, WHITE, PALE),
-        }[tone]
-        edge = LINE if tone == "white" else bg
         button = QPushButton((" " if image and text else "") + text)
+        button.setProperty("tone", tone)
         button.setAccessibleName(text)
         button.setObjectName(name)
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -125,22 +201,64 @@ class Style:
         button.setFixedHeight(max(self.px(height), QFontMetrics(font).height() * lines + self.px(12)))
         if image:
             side = self.px(34)
-            button.setIcon(icon(image, fg, side))
+            self.draw_icon(button, image)
             button.setIconSize(QSize(side, side))
-        button.setStyleSheet(f"""
-            QPushButton {{ color:{fg}; background:{bg}; border:1px solid {edge};
-                           border-radius:{self.px(21)}px; padding:0; }}
-            QPushButton:pressed {{ background:{pressed}; }}
-            QPushButton:disabled {{ color:#607087; background:#e5ebf2; border-color:#e5ebf2; }}
-        """)
         button.clicked.connect(lambda _checked=False: callback())
         return button
 
-    def panel(self, color=WHITE):
+    def panel(self, own=False):
         frame = QFrame()
         frame.setObjectName("panel")
-        frame.setStyleSheet(f"QFrame#panel {{background:{color};border-radius:{self.px(24)}px;}}")
+        frame.setProperty("own", own)
         return frame
+
+
+class ReplyOption(QCheckBox):
+    OPTIONS = {
+        "web-reference": ("웹 참고", "선택하면 인터넷에서 찾아보고 답해요."),
+        "deep": ("깊은 사고", "선택하면 더 깊이 생각해요. 답을 받는 데 시간이 더 걸릴 수 있어요."),
+    }
+
+    def __init__(self, theme, name, width):
+        caption, hint = self.OPTIONS[name]
+        super().__init__(caption)
+        self.theme = theme
+        self.setObjectName(name)
+        self.setAccessibleName(self.text())
+        self.setAccessibleDescription(hint)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setFixedWidth(theme.px(width))
+        self.setFont(theme.font(27, True, self.text(), theme.px(width - 68)))
+
+    def hitButton(self, pos):
+        # 작은 네모 밖의 글자와 여백을 눌러도 선택되게 해요.
+        return self.rect().contains(pos)
+
+    def paintEvent(self, _event):
+        p, c = self.theme.px, self.theme.colors
+        checked = self.isChecked()
+        ink = c[BLUE if checked else INK] if self.isEnabled() else c["disabled"]
+        fill = c["pale" if checked else "surface"] if self.isEnabled() else c["disabledBg"]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(QColor(c["pressed"] if self.isDown() else fill))
+        painter.setPen(QPen(QColor(ink if checked else c["line"]), p(2)))
+        painter.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), p(21), p(21))
+
+        side, gap = p(34), p(10)
+        width = self.fontMetrics().horizontalAdvance(self.text())
+        x = (self.width() - side - gap - width) // 2
+        y = (self.height() - side) // 2
+        box = c["primary"] if checked else c[SUBTLE]
+        if not self.isEnabled():
+            box = c["disabled"]
+        painter.setPen(QPen(QColor(box), p(3)))
+        painter.setBrush(QColor(box if checked else c["surface"]))
+        painter.drawRoundedRect(x, y, side, side, p(8), p(8))
+        if checked:
+            icon("check", c["white"], side).paint(painter, x, y, side, side)
+        painter.setPen(QColor(ink))
+        painter.drawText(self.rect().adjusted(x + side + gap, 0, 0, 0), LEFT, self.text())
 
 
 class Tile(QAbstractButton):
@@ -157,14 +275,16 @@ class Tile(QAbstractButton):
 
     def paintEvent(self, _event):
         theme = self.theme
+        c = theme.colors
         p = theme.px
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         bounds = self.rect().adjusted(1, 1, -1, -1)
         selected = self.objectName() == "remote"
-        fill = (BLUE if selected else WHITE) if not self.isDown() else (
-            "#034893" if selected else "#deeafa")
-        painter.setPen(QPen(QColor(fill if selected else LINE), 1))
+        fill = c["primary" if selected else "surface"]
+        if self.isDown():
+            fill = c["primaryDown" if selected else "pressed"]
+        painter.setPen(QPen(QColor(fill if selected else c["line"]), 1))
         painter.setBrush(QColor(fill))
         painter.drawRoundedRect(bounds, p(28), p(28))
         if not self.caption:
@@ -172,32 +292,44 @@ class Tile(QAbstractButton):
             painter.setFont(f)
             gap, side = p(16), p(39)
             x = (self.width() - QFontMetrics(f).horizontalAdvance(self.title) - side - gap) // 2
-            icon(self.objectName(), self.fg, side).paint(
+            icon(self.objectName(), c[self.fg], side).paint(
                 painter, x, (self.height() - side) // 2, side, side)
-            painter.setPen(QColor(INK))
+            painter.setPen(QColor(c[INK]))
             painter.drawText(bounds.adjusted(x + side + gap, 0, 0, 0), LEFT, self.title)
             return
 
         pad, inset, side = p(28), p(14), p(48)
         top = p(25)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#2978d7" if selected else self.tint))
+        painter.setBrush(QColor("#2978d7" if selected else c[self.tint]))
         badge = side + inset * 2
         painter.drawRoundedRect(QRectF(pad, top, badge, badge), p(22), p(22))
-        icon(self.objectName(), WHITE if selected else self.fg, side).paint(
+        icon(self.objectName(), c["white" if selected else self.fg], side).paint(
             painter, pad + inset, top + inset, side, side)
         available = self.width() - pad * 2
         title = theme.font(37, True, text=self.title, width=available)
         subtitle = theme.font(27, True)
         bottom = self.height() - p(27)
         baselines = QFontMetrics(title).height()
-        painter.setPen(QColor(WHITE if selected else INK))
+        painter.setPen(QColor(c["white" if selected else INK]))
         painter.setFont(title)
         painter.drawText(pad, bottom - baselines, available, baselines, LEFT, self.title)
-        painter.setPen(QColor("#eff7ff" if selected else SUBTLE))
+        painter.setPen(QColor("#eff7ff" if selected else c[SUBTLE]))
         painter.setFont(subtitle)
         painter.drawText(pad, top + badge, available, bottom - baselines - top - badge,
                          Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom, self.caption)
+
+
+class Bubble(QFrame):
+    def __init__(self, style, author, text, own=False):
+        super().__init__()
+        self.setObjectName("panel")
+        self.setProperty("own", own)
+        body = column(self, style.px(21), style.px(6))
+        self.author = style.label(author, 23, BLUE if own else TEAL, True)
+        self.message = style.label(text, 29)
+        body.addWidget(self.author)
+        body.addWidget(self.message)
 
 
 class Feed(QScrollArea):
@@ -207,12 +339,6 @@ class Feed(QScrollArea):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setStyleSheet(
-            f"QScrollArea,QWidget#feed {{background:{PAPER};border:0;}}"
-            "QScrollBar:vertical {width:8px;background:transparent;}"
-            "QScrollBar::handle:vertical {min-height:30px;background:#a6b8ce;border-radius:4px;}"
-            "QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}"
-        )
         QScroller.grabGesture(self.viewport(), QScroller.ScrollerGestureType.TouchGesture)
         body = QWidget()
         body.setObjectName("feed")
@@ -235,6 +361,14 @@ class Feed(QScrollArea):
             self.target = widget
             self.jump.start(20)
 
+    def follow(self, widget):
+        # 답변의 첫 줄까지만 따라가고 손으로 옮긴 위치는 유지한다.
+        bar = self.verticalScrollBar()
+        if (not self.jump.isActive() and bar.value() == bar.maximum()
+                and bar.value() <= widget.y()):
+            self.target = widget
+            self.jump.start(20)
+
     def discard(self, widget):
         if getattr(self, "target", None) is widget:
             self.jump.stop()
@@ -244,16 +378,20 @@ class Feed(QScrollArea):
         widget.deleteLater()
 
 
-def stepper(style, name, callback):
+def stepper(style, name, callback, caption=""):
     layout = row(gap=style.px(12))
-    value = style.label("", 32, INK, True, CENTER)
+    value = style.label("", 30 if caption else 32, INK, True, CENTER)
     for delta, glyph in ((-1, "minus"), (1, "plus")):
         if delta == 1:
             layout.addWidget(value, 1)
         button = style.button("", lambda d=delta: callback(d), image=glyph, height=80,
                               name=f"{name}-{glyph}", tone="soft")
-        button.setFixedWidth(style.px(104))
-        button.setAccessibleName(name + (" 낮추기" if delta < 0 else " 높이기"))
+        button.setFixedWidth(style.px(88 if caption else 104))
+        button.setAccessibleName((caption or name) + (" 낮추기" if delta < 0 else " 높이기"))
+        if name == "idle_minutes":
+            button.setAutoRepeat(True)
+            button.setAutoRepeatDelay(550)
+            button.setAutoRepeatInterval(180)
         layout.addWidget(button)
     return layout, value
 
@@ -278,11 +416,7 @@ def article(style, heading, text, callback):
     button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     button.setAccessibleName(f"{heading} {text}")
     button.setSizePolicy(STRETCH, QSizePolicy.Policy.Preferred)
-    button.setStyleSheet(f"""
-        QPushButton {{ background:{WHITE}; border:1px solid {LINE};
-                       border-radius:{style.px(20)}px; }}
-        QPushButton:pressed {{background:{PALE};}}
-    """)
+    button.setProperty("tone", "white")
     body = column(button, style.px(22), style.px(6))
     for label in (style.label(heading, 22, BLUE, True), style.label(text, 28, INK, True)):
         label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -292,20 +426,22 @@ def article(style, heading, text, callback):
 
 
 class Bar(QWidget):
-    def __init__(self, value, low, high, height):
+    def __init__(self, style, value, low, high):
         super().__init__()
-        self.setFixedHeight(height)
+        self.theme = style
+        self.setFixedHeight(style.px(17))
         total = high - low or 1
         self.origin = -low / total
         self.end = (value - low) / total
 
     def paintEvent(self, _event):
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor("#e8eef6"))
+        c = self.theme.colors
+        painter.fillRect(self.rect(), QColor(c["track"]))
         start = round(self.width() * self.origin)
         end = round(self.width() * self.end)
         painter.fillRect(min(start, end), 0, abs(end - start), self.height(),
-                         QColor(BLUE if start <= end else RED))
+                         QColor(c[BLUE if start <= end else RED]))
 
 
 def add_chart(style, body, chart, unit):
@@ -314,14 +450,135 @@ def add_chart(style, body, chart, unit):
     for item in chart:
         value = item["value"]
         body.addWidget(style.label(f"{item['label']}    {value:,}{unit}", 24, INK, True))
-        body.addWidget(Bar(value, low, high, style.px(17)))
+        body.addWidget(Bar(style, value, low, high))
+
+
+class SourceCode(QObject):
+    ready = pyqtSignal(QImage)
+
+    def __init__(self, payload):
+        super().__init__()
+        self.payload = payload
+
+    def generate(self):
+        # 긴 주소를 인코딩하는 동안에도 스크롤과 뒤로 가기는 계속 동작한다.
+        image = QImage()
+        try:
+            qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
+            qr.add_data(self.payload, optimize=0)
+            matrix = qr.get_matrix()
+            side = len(matrix)
+            pixels = bytes(0 if bit else 255 for line in matrix for bit in line)
+            image = QImage(pixels, side, side, side, QImage.Format.Format_Grayscale8).copy()
+        except (qrcode.exceptions.DataOverflowError, ValueError, OverflowError):
+            pass
+        self.ready.emit(image)
+
+
+class SourceCard(QFrame):
+    def __init__(self, style, feed, title, domain, payload):
+        super().__init__()
+        self.setObjectName("panel")
+        self.theme, self.feed = style, feed
+        self.code = SourceCode(payload)
+        self.code.ready.connect(self._render)
+        self.started = False
+        p = style.px
+        stack = column(self)
+        self.toggle = ArticleButton()
+        self.toggle.setObjectName("source-qr")
+        self.toggle.setCheckable(True)
+        self.toggle.setProperty("tone", "plain")
+        self.toggle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.toggle.setSizePolicy(STRETCH, QSizePolicy.Policy.Preferred)
+        self.toggle.setAccessibleDescription(f"{domain} · {title}")
+        header = column(self.toggle, p(21), p(8))
+        line = row(gap=p(8))
+        site = style.label(domain, 23, SUBTLE, True)
+        if site.fontMetrics().horizontalAdvance(domain) > p(280):
+            site.setText("\u200b".join(domain))
+            site.setAccessibleName(domain)
+        line.addWidget(site, 1)
+        line.addWidget(style.glyph("qr", 30))
+        self.caption = style.label("", 25, BLUE, True, wrap=False)
+        line.addWidget(self.caption)
+        self.arrow = style.glyph("expand", 30)
+        line.addWidget(self.arrow)
+        header.addLayout(line)
+        if title and title != domain:
+            heading = style.label(title, 27, INK, True)
+            metrics = heading.fontMetrics()
+            if any(metrics.horizontalAdvance(word) > p(580) for word in title.split()):
+                heading.setText("\u200b".join(title))
+                heading.setAccessibleName(title)
+            header.addWidget(heading)
+        for label in self.toggle.findChildren(QLabel):
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        stack.addWidget(self.toggle)
+
+        self.detail = QWidget()
+        body = column(self.detail, gap=p(12))
+        body.setContentsMargins(p(18), 0, p(18), p(20))
+        self.image = QLabel()
+        self.image.setAccessibleName(f"{domain} QR코드")
+        self.image.hide()
+        body.addWidget(self.image, 0, CENTER)
+        self.hint = style.label("QR코드를 만들고 있어요…", 23, SUBTLE, align=CENTER)
+        body.addWidget(self.hint)
+        stack.addWidget(self.detail)
+        self.reveal = QTimer(self)
+        self.reveal.setSingleShot(True)
+        self.reveal.timeout.connect(self._reveal)
+        self.toggle.toggled.connect(self._expand)
+        self._expand(False)
+
+    def _expand(self, show):
+        self.caption.setText("QR코드 접기" if show else "QR코드 표시하기")
+        self.toggle.setAccessibleName(self.caption.text())
+        self.theme.draw_icon(self.arrow, "collapse" if show else "expand")
+        self.detail.setVisible(show)
+        self.reveal.stop()
+        if show:
+            self.feed.jump.stop()
+            if not self.started:
+                self.started = True
+                QThreadPool.globalInstance().start(self.code.generate)
+            self.reveal.start(20)
+
+    def _render(self, image):
+        if image.isNull():
+            self.hint.setText("주소가 너무 길어 QR코드를 만들 수 없어요. 다른 출처를 골라 주세요.")
+        else:
+            # 흰 여백까지 정수 배율로 키워 검은 칸의 경계가 흐려지지 않게 한다.
+            unit = max(1, self.theme.px(560) // image.width())
+            side = unit * image.width()
+            self.image.setFixedSize(side, side)
+            self.image.setPixmap(QPixmap.fromImage(image.scaled(side, side)))
+            self.image.show()
+            self.hint.setText("휴대전화 카메라로 QR코드를 비춰 주세요.")
+        if self.toggle.isChecked() and not self.visibleRegion().isEmpty():
+            self.reveal.start(20)
+
+    def _reveal(self):
+        if self.detail.isVisible():
+            available = self.feed.viewport().height()
+            target = self if self.height() <= available else self.detail
+            if target.height() > available and self.image.isVisible():
+                target = self.image
+            self.feed.ensureWidgetVisible(target, 0, 0)
 
 
 def add_sources(style, feed, sources):
-    for source in sources:
-        url = QUrl(source["url"])
-        if url.scheme() != "https" or not url.isValid() or not url.host() or url.userInfo():
+    for source in sources or []:
+        raw = source.get("url") if isinstance(source, dict) else None
+        if not isinstance(raw, str):
             continue
-        link = article(style, f"출처 열기  ·  {url.host()}", source["title"],
-                       lambda u=url: QDesktopServices.openUrl(u))
-        feed.append(link, scroll=False)
+        url = QUrl(raw, QUrl.ParsingMode.StrictMode)
+        if (not url.isValid() or url.scheme() != "https" or not url.host()
+                or "@" in url.authority() or url.port() == 0):
+            continue
+        title = " ".join(str(source.get("title") or "").split())
+        if title.lower().startswith(("https://", "http://")):
+            title = ""
+        payload = raw.encode("ascii") if raw.isascii() else bytes(url.toEncoded())
+        feed.append(SourceCard(style, feed, title, url.authority(), payload), scroll=False)

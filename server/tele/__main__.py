@@ -1,4 +1,6 @@
+import locale
 import os
+import signal
 import sys
 from pathlib import Path
 
@@ -7,7 +9,14 @@ from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QApplication
 
 from .controller import Controller
+from .display import IdleDimmer
 from .ui import Window
+
+
+def prepare_audio_locale():
+    # Qt 초기화 뒤 PyAV가 FFmpeg의 한국어 오류 메시지를 ASCII로 읽다 멈추는 걸 막아요.
+    if hasattr(locale, "LC_MESSAGES"):
+        locale.setlocale(locale.LC_MESSAGES, "C")
 
 
 def main():
@@ -15,10 +24,13 @@ def main():
     root = Path(__file__).resolve().parents[1]
     load_dotenv(root / ".env", interpolate=False)
     app = QApplication(sys.argv)
+    prepare_audio_locale()
     app.setFont(QFont("Noto Sans CJK KR"))
     store = root / "state" / "sessions.sqlite3"
     backend = Controller(store)
     window = Window(backend)
+    IdleDimmer(app, backend)
+    signal.signal(signal.SIGTERM, lambda *_: app.quit())
     if os.environ.get("TELE_WINDOWED") == "1":
         window.show()
     else:

@@ -27,8 +27,15 @@ ART = {
     "home": '<path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',
     "record": '<rect x="9" y="2" width="6" height="13" rx="3"/>'
               '<path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/>',
+    "voice": '<path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>',
+    "qr": '<path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM14 14h3v3h4M14 21h3m4-7v-1m0 8v-1"/>',
+    "expand": '<path d="m5 9 7 7 7-7"/>',
+    "collapse": '<path d="m5 15 7-7 7 7"/>',
     "stop": '<rect x="5" y="5" width="14" height="14" fill="currentColor" rx="2"/>',
     "check": '<path d="m4 12 5 5L20 6"/>',
+    "light": '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+    "dark": '<path d="M20.8 14a9 9 0 0 1-10.8-10.8A9 9 0 1 0 20.8 14Z"/>',
+    "auto": '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/>',
     "plus": '<path d="M4 12h16M12 4v16"/>',
     "minus": '<path d="M4 12h16"/>',
 }
@@ -49,3 +56,34 @@ def icon(name: str, color: str, size: int) -> QIcon:
     renderer.render(painter)
     painter.end()
     return QIcon(pixels)
+
+
+@lru_cache(maxsize=8)
+def flag(language: str, height: int) -> QPixmap:
+    # 국기 글리프가 없는 기기에서도 같은 배지가 보이게 한다.
+    if language == "일본어":
+        width = 195
+        body = '<circle cx="97.5" cy="65" r="39" fill="#bc002d"/>'
+    else:
+        width = 247
+        stripes = "".join(
+            f'<rect y="{y}" width="247" height="10" fill="#b31942"/>'
+            for y in range(0, 130, 20)
+        )
+        stars = "".join(
+            f'<path transform="translate({x*98.8/12:.2f},{y*7})" fill="white" '
+            'd="M0 -4L.9 -1.24H3.8L1.45 .47 2.35 3.24 0 1.53 -2.35 3.24 -1.45 .47 -3.8 -1.24H-.9Z"/>'
+            for y in range(1, 10) for x in range(1 if y % 2 else 2, 12, 2)
+        )
+        body = stripes + '<rect width="98.8" height="70" fill="#0a3161"/>' + stars
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 130">'
+        f'<rect width="{width}" height="130" fill="white"/>{body}'
+        f'<rect width="{width}" height="130" stroke="#91a5c0" stroke-width="4" fill="none"/></svg>'
+    )
+    image = QPixmap(round(height * width / 130) * 3, height * 3)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    QSvgRenderer(QByteArray(svg.encode())).render(painter)
+    painter.end()
+    return image.scaledToHeight(height, Qt.TransformationMode.SmoothTransformation)

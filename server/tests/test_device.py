@@ -14,8 +14,8 @@ from PyQt6.QtWidgets import QApplication
 
 from tele.controller import Controller
 from tele.remote import parse_command
-from tele.services import Services
-from tele.store import Store
+from tele.services import ServiceError, Services
+from tele.store import DEFAULTS, Store
 from tele.vision import (
     MODEL,
     Detector,
@@ -26,6 +26,7 @@ from tele.vision import (
     crop,
     grid_image,
     mock_camera,
+    phone_view,
 )
 
 
@@ -83,6 +84,24 @@ class VisionTests(unittest.TestCase):
             140,
         )
 
+    def test_grid_uses_phone_without_letterbox(self):
+        for w, h, blank_rows, dense_rows in ((540, 960, 4, 14), (432, 960, 5, 18), (380, 960, 5, 20)):
+            for busy, cols, rows in ((False, 2, blank_rows), (True, 8, dense_rows)):
+                image = np.zeros((h, w, 3), np.uint8)
+                if busy:
+                    image = np.random.default_rng(12).integers(0, 256, image.shape, np.uint8)
+                view = phone_view(image, (0, 0, w, h))
+                jpeg, shape = grid_image(view.phone)
+                self.assertEqual(shape, (cols, rows))
+                region = view.geometry()
+                self.assertEqual(region["columns"], cols)
+                last = cell_mark(chr(64 + cols) + str(rows), shape, view.bounds)
+                for axis, span in (("x", "w"), ("y", "h")):
+                    self.assertAlmostEqual(last[axis] + last[span], region[axis] + region[span])
+                decoded = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
+                self.assertEqual(decoded.shape, view.phone.shape)
+                self.assertEqual(rows, min(range(1, 25), key=lambda r: abs(view.phone.shape[0] / r - view.phone.shape[1] / cols)))
+
 
 class DeviceTests(unittest.TestCase):
     @classmethod
@@ -124,7 +143,7 @@ class DeviceTests(unittest.TestCase):
         self.wait(lambda: any(k == "transcript" for k, _ in self.events))
         c.action("send", self.events[-1][1])
         self.wait(lambda: c.camera.mark is not None and self.api.last_spoken)
-        self.assertEqual(c.camera.mark, cell_mark("D3", (4, 8)))
+        self.assertEqual(c.camera.mark, cell_mark("D3", (4, 8), c.camera.view.bounds))
         c.action("leave")
         self.wait(lambda: "연습" in c.db.history()[0]["title"])
         self.assertEqual(len(c.db.history()[0]["messages"]), 2)
@@ -144,8 +163,109 @@ class DeviceTests(unittest.TestCase):
     def test_settings_survive_restart(self):
         self.ctrl.action("settings", dict(font=150, volume=-10, gain=120))
         self.assertEqual(
-            Store(self.db).preferences(), dict(font=120, volume=0, gain=120)
+            Store(self.db).preferences(), {**DEFAULTS, "font": 120, "volume": 0, "gain": 120}
         )
+
+    def test_chat_preserves_transcription_with_mock_playback(self):
+        self.ctrl.action("enter", {"mode": "chat"})
+        with patch.object(self.api, "transcribe", return_value="귤은 몇 개인가요?"):
+            self.ctrl.action("record")
+            self.ctrl.action("stop")
+            self.wait(lambda: any(k == "transcript" for k, _ in self.events))
+        self.assertEqual(self.events[-1][1]["text"], "귤은 몇 개인가요?")
+
+    def test_chat_web_preference_is_read_per_turn(self):
+        self.ctrl.action("enter", {"mode": "chat"})
+        with patch.object(self.api, "ask", return_value={"text": "답변"}) as ask:
+            for picked in (True, False):
+                self.events.clear()
+                self.ctrl.action("send", {"text": "질문", "web_required": picked})
+                self.wait(lambda: any(k == "reply" for k, _ in self.events))
+                self.assertIs(ask.call_args.kwargs["web_required"], picked)
+        self.assertNotIn("web_required", self.ctrl.messages[0])
+
+    def test_deep_changes_per_request_in_chat_and_language_practice(self):
+        for mode in ("chat", "learn"):
+            self.ctrl.action("enter", {"mode": mode})
+            with patch.object(self.api, "ask", return_value={"text": "답변"}) as ask:
+                for index, deep in enumerate((True, False, True)):
+                    self.events.clear()
+                    if mode == "learn" and index == 0:
+                        self.ctrl.action("learn", dict(language="영어", level="하", situation="길 묻기", deep=True))
+                    else:
+                        self.ctrl.action("send", dict(text="질문", deep=deep, web_required=True))
+                    self.wait(lambda: any(k == "reply" for k, _ in self.events))
+                    opts = ask.call_args.kwargs
+                    self.assertIs(opts["deep"], deep)
+                    if mode == "learn":
+                        self.assertEqual(opts["situation"], "길 묻기")
+                        self.assertNotIn("web_required", opts)
+                    else:
+                        self.assertTrue(opts["web_required"])
+                self.assertFalse(any("deep" in msg for msg in self.ctrl.messages))
+            self.ctrl.action("leave")
+
+    def test_deep_suggestion_requires_consecutive_taps_on_same_step(self):
+        self.ctrl.action("enter", {"mode": "assist"})
+        self.wait(lambda: self.ctrl.camera.latest is not None)
+
+        def send(text="잘 안돼요", *, retry=True, deep=False):
+            self.events.clear()
+            self.ctrl.action("send", dict(text=text, retry=retry, deep=deep))
+            self.wait(lambda: any(k == "reply" for k, _ in self.events))
+            self.assertIs(ask.call_args.kwargs["deep"], deep)
+            return any(k == "suggest_deep" for k, _ in self.events)
+
+        with patch.object(self.api, "ask", side_effect=lambda *a, **kw: {"text": "안내"}) as ask:
+            self.assertFalse(send())
+            for new_step in ("지시한 걸 했어요", "모르겠어요", "다른 질문", "잘 안돼요"):
+                self.assertFalse(send(new_step, retry=False))
+                self.assertFalse(send())
+            self.assertTrue(send())
+            self.assertEqual([k for k, _ in self.events][-2:], ["reply", "suggest_deep"])
+            self.assertFalse(send())
+            self.assertFalse(send(deep=True))
+            self.assertFalse(send())
+            self.ctrl.action("leave")
+            self.ctrl.action("enter", {"mode": "assist"})
+            self.wait(lambda: self.ctrl.camera.latest is not None)
+            self.assertFalse(send())
+            self.assertTrue(send())
+            self.assertEqual(ask.call_count, 15)
+
+    def test_suggestion_threshold_can_be_disabled_or_changed(self):
+        for threshold in (0, 1, 3):
+            self.ctrl.action("settings", {"deep_after": threshold})
+            self.assertEqual(Store(self.db).preferences()["deep_after"], threshold)
+            self.ctrl.action("enter", {"mode": "assist"})
+            self.wait(lambda: self.ctrl.camera.latest is not None)
+            for index in range(1, 5):
+                self.events.clear()
+                self.ctrl.action("send", dict(text="잘 안돼요", retry=True))
+                self.wait(lambda: any(k == "reply" for k, _ in self.events))
+                self.assertEqual(any(k == "suggest_deep" for k, _ in self.events), index == threshold)
+            self.ctrl.action("leave")
+        self.assertEqual(self.ctrl.db.update({"deep_after": -1})["deep_after"], 0)
+        self.assertEqual(self.ctrl.db.update({"deep_after": 12})["deep_after"], 10)
+
+    def test_failed_request_delays_suggestion_until_next_reply(self):
+        self.ctrl.action("settings", {"deep_after": 1})
+        self.ctrl.action("enter", {"mode": "assist"})
+        self.wait(lambda: self.ctrl.camera.latest is not None)
+        with patch.object(self.api, "ask", side_effect=[ServiceError("연결 오류"), {"text": "안내"}]) as ask:
+            for expected in ("error", "reply"):
+                self.events.clear()
+                self.ctrl.action("send", dict(text="잘 안돼요", retry=True))
+                self.wait(lambda: any(k == expected for k, _ in self.events))
+                self.assertEqual(any(k == "suggest_deep" for k, _ in self.events), expected == "reply")
+            self.assertEqual(ask.call_count, 2)
+
+    def test_theme_change_does_not_write_audio_volume(self):
+        self.api.mock = False
+        with patch("tele.controller.audio_settings") as mixer:
+            self.ctrl.action("settings", {"theme": "auto", "idle_minutes": 2})
+            self.ctrl.audio.submit(lambda: None).result(timeout=2)
+            mixer.assert_not_called()
 
     def test_storage_failure_never_reuses_previous_session(self):
         self.ctrl.action("enter", {"mode": "chat"})

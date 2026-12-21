@@ -1,7 +1,7 @@
 """Synchronous service calls for the device controller's worker threads."""
 
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from . import assistant, gmail
 from .common import ServiceError
@@ -14,8 +14,9 @@ class Services(Voice):
     def __init__(self, env: Mapping[str, str] | None = None):
         super().__init__(os.environ if env is None else env)
 
-    def ask(self, mode: str, messages: list[dict], **options) -> dict:
-        return assistant.ask(self.env, mode, messages, **options)
+    def ask(self, mode: str, messages: list[dict], *,
+            on_text: Callable[[str], None] | None = None, **options) -> dict:
+        return assistant.ask(self.env, mode, messages, on_text=on_text, **options)
 
     def summary(self, mode: str, messages: list[dict]) -> dict:
         return assistant.summary(self.env, mode, messages)

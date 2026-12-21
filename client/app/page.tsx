@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { turnConfig } from "./turn";
+import { boxAt, fallback, readGeometry, rowCount } from "./grid";
+import { Maintenance } from "./maintenance";
 import {
   Check,
   ChevronDown,
   CircleHelp,
   Eye,
   EyeOff,
-  Grid2X2,
   LogOut,
   Mic,
   MicOff,
@@ -19,6 +21,7 @@ import {
   ShieldCheck,
   Smartphone,
   SquareDashed,
+  Terminal,
   Video,
   Volume2,
   X,
@@ -36,6 +39,7 @@ async function call(action: string, data: object = {}, token = "") {
     },
     body: JSON.stringify({ action, ...data }),
     signal: AbortSignal.timeout(10000),
+    keepalive: action === "ssh-cancel",
   });
   if (!response.ok)
     throw Error(
@@ -135,7 +139,7 @@ function SignIn({ done }: { done: (token: string) => void }) {
         </div>
         <span className="privacy">
           <ShieldCheck size={20} />
-          영상과 음성은 두 기기 사이에서 직접 전송됩니다.
+          영상과 음성은 두 기기 사이에서 암호화됩니다.
         </span>
       </section>
       <section className="access">
@@ -148,13 +152,7 @@ function SignIn({ done }: { done: (token: string) => void }) {
           <p>가족 기기에 등록한 계정으로 로그인하세요.</p>
           <label>
             아이디
-            <input
-              name="id"
-              autoComplete="username"
-              required
-              maxLength={96}
-              placeholder="아이디 입력"
-            />
+            <input name="id" autoComplete="username" required maxLength={96} placeholder="아이디 입력" />
           </label>
           <label>
             비밀번호
@@ -210,15 +208,21 @@ function SignIn({ done }: { done: (token: string) => void }) {
 
 type Mark = { type: "point" | "box"; x: number; y: number; w?: number; h?: number };
 function Desk({ token, logout }: { token: string; logout: () => void }) {
+  const [maintenance, setMaintenance] = useState(false);
+  const dismissMaintenance = useCallback(() => setMaintenance(false), []);
   const [phase, setPhase] = useState<"idle" | "calling" | "live">("idle");
   const [hint, say] = useState("부모님 기기에서 화면 공유를 먼저 시작해 주세요.");
   const [mic, mute] = useState(false),
     [voice, hear] = useState(false),
     [tool, select] = useState<"point" | "box">("point");
-  const [grid, resize] = useState(4),
+  const [grid, resize] = useState(0),
     [note, write] = useState(""),
     [sent, confirm] = useState(false);
   const [mark, draw] = useState<Mark | null>(null);
+  const revision = useRef(0);
+  const sentRevisions = useRef<number[]>([]);
+  const [area, setArea] = useState<typeof fallback | null>(fallback);
+  const columns = grid || area?.columns || 4;
   const video = useRef<HTMLVideoElement>(null),
     audio = useRef<HTMLAudioElement>(null);
   const peer = useRef<RTCPeerConnection | null>(null),
@@ -226,6 +230,23 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
   const stream = useRef<MediaStream | null>(null),
     invitation = useRef("");
   const [blocked, setBlocked] = useState(false);
+  const [relay, setRelay] = useState<RTCIceServer | null>(null);
+  const [reading, setReading] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  async function loadRelay(config: File) {
+    setReading(true);
+    setRelay(null);
+    try {
+      if (config.size > 16384) throw Error();
+      const parsed = turnConfig(JSON.parse(await config.text()));
+      setRelay(parsed);
+      say("중계 서버 주소를 확인하고 연결하기를 누르세요.");
+    } catch {
+      say("TURN 설정을 읽지 못했습니다. 서버 주소와 인증 정보가 담긴 JSON 파일을 선택하세요.");
+    } finally {
+      setReading(false);
+    }
+  }
   const live = phase === "live",
     calling = phase === "calling";
   function close(message = "연결을 종료했습니다.") {
@@ -242,11 +263,13 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
     if (audio.current) audio.current.srcObject = null;
     setPhase("idle");
     draw(null);
+    setArea(fallback);
     say(message);
     mute(false);
     hear(false);
     setBlocked(false);
     write("");
+    sentRevisions.current = [];
     confirm(false);
   }
   useEffect(() => {
@@ -258,12 +281,21 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
     };
   }, []);
   async function connect() {
-    if (peer.current) return;
+    if (peer.current || reading) return;
     setPhase("calling");
     say("두 기기를 연결하고 있습니다.");
-    const pc = (peer.current = new RTCPeerConnection({
-      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-    }));
+    let pc: RTCPeerConnection;
+    try {
+      pc = new RTCPeerConnection({
+        bundlePolicy: "max-bundle",
+        iceTransportPolicy: relay ? "relay" : "all",
+        iceServers: [relay ?? { urls: "stun:stun.l.google.com:19302" }],
+      });
+      peer.current = pc;
+    } catch {
+      close("브라우저와 연결 설정을 확인해 주세요.");
+      return;
+    }
     const active = () => pc === peer.current;
     const dc = (channel.current = pc.createDataChannel("guide"));
     dc.onopen = () => {
@@ -276,11 +308,16 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
       if (active()) close("부모님 기기와 연결이 끝났습니다.");
     };
     dc.onmessage = (e) => {
-      if (active() && e.data === "note-ok") confirm(true);
+      if (!active() || typeof e.data !== "string") return;
+      // 기본 데이터 채널은 전송 순서대로 확인 메시지를 돌려줘요.
+      if (e.data === "note-ok") return confirm(sentRevisions.current.shift() === revision.current);
+      const geometry = readGeometry(e.data);
+      if (geometry === null) draw(null);
+      if (geometry !== undefined) setArea(geometry);
     };
     pc.onconnectionstatechange = () => {
       if (active() && ["closed", "failed", "disconnected"].includes(pc.connectionState))
-        close("직접 연결이 끊겼습니다. 네트워크를 확인해 주세요.");
+        close("연결이 끊겼습니다. 네트워크를 확인해 주세요.");
     };
     pc.ontrack = (e) => {
       const player = e.track.kind === "video" ? video.current : audio.current;
@@ -308,6 +345,10 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
       await pc.setLocalDescription(await pc.createOffer());
       for (let i = 0; i < 70 && active() && pc.iceGatheringState !== "complete"; i++) await pause(100);
       if (!active()) return;
+      if (relay && !pc.localDescription?.sdp.includes(" typ relay")) {
+        close("중계 서버에 연결할 수 없습니다. 설정 파일의 유효 시간과 네트워크를 확인해 주세요.");
+        return;
+      }
       const { id } = await call("offer", { sdp: pc.localDescription!.sdp }, token);
       if (!active()) {
         void call("cancel", { id }, token).catch(() => {});
@@ -324,18 +365,31 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
           await pc.setRemoteDescription({ type: "answer", sdp });
           setTimeout(() => {
             if (active() && dc.readyState !== "open")
-              close("직접 연결이 차단되었습니다. 다른 네트워크에서 시도해 주세요.");
+              close(
+                relay
+                  ? "중계 연결에 실패했습니다. 새 설정 파일과 부모님 기기의 공유 상태를 확인해 주세요."
+                  : "직접 연결할 수 없습니다. 부모님 기기에서 공유를 다시 시작하고 다른 네트워크나 중계 연결을 시도하세요.",
+              );
           }, 16000);
           return;
         }
       }
       if (active()) close("부모님 기기에서 공유를 시작한 후 다시 연결해 주세요.");
     } catch (e) {
-      if (active()) close(e instanceof Error ? e.message : "연결할 수 없습니다.");
+      if (active())
+        close(
+          e instanceof DOMException
+            ? "기기 연결 설정을 확인해 주세요."
+            : e instanceof Error
+              ? e.message
+              : "연결할 수 없습니다.",
+        );
     }
   }
   function send(payload: object) {
-    if (channel.current?.readyState === "open") channel.current.send(JSON.stringify(payload));
+    if (channel.current?.readyState !== "open") return false;
+    channel.current.send(JSON.stringify(payload));
+    return true;
   }
   function point(e: PointerEvent<HTMLDivElement>) {
     if (!live) return;
@@ -343,16 +397,10 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
     const x = (e.clientX - rect.left) / rect.width,
       y = (e.clientY - rect.top) / rect.height;
     if (x < 0 || y < 0 || x >= 1 || y >= 1) return;
-    const m: Mark =
-      tool === "point"
-        ? { type: "point", x, y }
-        : {
-            type: "box",
-            x: Math.floor(x * grid) / grid,
-            y: Math.floor(y * grid * 2) / (grid * 2),
-            w: 1 / grid,
-            h: 1 / (grid * 2),
-          };
+    if (!area) return;
+    const box = boxAt(area, columns, x, y);
+    if (!box) return;
+    const m: Mark = tool === "point" ? { type: "point", x, y } : { type: "box", ...box };
     draw(m);
     send(m);
   }
@@ -361,17 +409,29 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
       <header>
         <Brand />
         <span>원격 지원</span>
-        <button
-          onClick={() => {
-            close();
-            void call("logout", {}, token).catch(() => {});
-            logout();
-          }}
-        >
-          <LogOut />
-          로그아웃
-        </button>
+        <div className="deskActions">
+          <button
+            aria-haspopup="dialog"
+            aria-expanded={maintenance}
+            onClick={() => setMaintenance(true)}
+          >
+            <Terminal />
+            SSH
+          </button>
+          <button
+            aria-label="로그아웃"
+            onClick={() => {
+              close();
+              void call("logout", {}, token).catch(() => {});
+              logout();
+            }}
+          >
+            <LogOut />
+            <span>로그아웃</span>
+          </button>
+        </div>
       </header>
+      {maintenance && <Maintenance token={token} call={call} dismiss={dismissMaintenance} />}
       <main className="workspace">
         <section className="stage">
           <div className="stageTitle">
@@ -380,14 +440,23 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
               휴대전화 화면
             </span>
             <b className={live ? "live" : ""}>
-              {live ? "직접 연결됨" : calling ? "연결 중" : "대기 중"}
+              {live ? (relay ? "중계 연결됨" : "직접 연결됨") : calling ? "연결 중" : "대기 중"}
             </b>
           </div>
           <div className="viewport">
             <div className="feed" onPointerDown={point} style={{ display: live ? "block" : "none" }}>
               <video ref={video} muted autoPlay playsInline />
-              {tool === "box" && (
-                <div className="grid" style={{ backgroundSize: 100 / grid + "% " + 50 / grid + "%" }} />
+              {tool === "box" && area && (
+                <div
+                  className="grid"
+                  style={{
+                    left: area.x * 100 + "%",
+                    top: area.y * 100 + "%",
+                    width: area.w * 100 + "%",
+                    height: area.h * 100 + "%",
+                    backgroundSize: 100 / columns + "% " + 100 / rowCount(area, columns) + "%",
+                  }}
+                />
               )}
               {mark && (
                 <div
@@ -419,7 +488,7 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
               소리 켜기
             </button>
           )}
-          {live && <p>{hint}</p>}
+          {live && <p>{area ? hint : "휴대전화가 보이면 표시할 수 있습니다."}</p>}
         </section>
         <aside>
           <section>
@@ -427,6 +496,7 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
             <div className="row">
               <button
                 className={live || calling ? "hang" : "primary"}
+                disabled={reading}
                 onClick={phase === "idle" ? connect : () => close()}
               >
                 {live || calling ? <PhoneOff /> : <Radio />}
@@ -449,6 +519,48 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
                 ? "마이크 권한이 없어 듣기만 가능합니다."
                 : "음성은 지원 이력 작성을 위해 전사될 수 있습니다."}
             </p>
+            {phase === "idle" && (
+              <div className="route">
+                <input
+                  hidden
+                  type="file"
+                  accept=".json,application/json"
+                  ref={file}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) void loadRelay(f);
+                  }}
+                />
+                {relay ? (
+                  <>
+                    <p>중계 서버 · {String(relay.urls).split(/[:?]/)[1]}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRelay(null);
+                        say("부모님 기기에서 화면 공유를 먼저 시작해 주세요.");
+                      }}
+                    >
+                      직접 연결로 전환
+                    </button>
+                  </>
+                ) : (
+                  <details>
+                    <summary>
+                      직접 연결이 안 될 때<ChevronDown size={16} />
+                    </summary>
+                    <p>
+                      신뢰하는 TURN 서버의 JSON 파일을 선택하세요. 암호화된 통화가 이 서버를 거칩니다.
+                      설정은 로그아웃하면 사라집니다.
+                    </p>
+                    <button type="button" disabled={reading} onClick={() => file.current?.click()}>
+                      중계 설정 열기
+                    </button>
+                  </details>
+                )}
+              </div>
+            )}
           </section>
           <section>
             <h3>화면 안내</h3>
@@ -463,10 +575,12 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
             </div>
             {tool === "box" && (
               <div className="row scales">
+                <button aria-pressed={grid === 0} onClick={() => resize(0)}>
+                  자동
+                </button>
                 {[2, 4, 8].map((n) => (
                   <button key={n} aria-pressed={grid === n} onClick={() => resize(n)}>
-                    <Grid2X2 />
-                    {n}×{2 * n}
+                    {n}×{rowCount(area ?? fallback, n)}
                   </button>
                 ))}
               </div>
@@ -490,6 +604,7 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
               placeholder="부모님 화면 하단에 남길 내용을 적으세요."
               value={note}
               onChange={(e) => {
+                revision.current++;
                 write(e.target.value);
                 confirm(false);
               }}
@@ -500,7 +615,8 @@ function Desk({ token, logout }: { token: string; logout: () => void }) {
                 disabled={!live || !note.trim()}
                 onClick={() => {
                   confirm(false);
-                  send({ type: "note", text: note.trim() });
+                  if (send({ type: "note", text: note.trim() }))
+                    sentRevisions.current.push(revision.current);
                 }}
               >
                 {sent ? <Check /> : <Send />}

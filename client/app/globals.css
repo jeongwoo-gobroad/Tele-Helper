@@ -362,10 +362,179 @@ header > span {
   border-left: 1px solid var(--edge);
   color: #506682;
 }
-header button {
+.deskActions {
+  display: flex;
+  gap: 10px;
   margin-left: auto;
+}
+.deskActions button {
   min-height: 40px;
   font-size: 0.95rem;
+}
+.maintenance {
+  margin: auto;
+  width: min(580px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: inherit;
+  background: white;
+  padding: clamp(18px, 4vw, 30px);
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  box-shadow: 0 25px 80px #03163259;
+}
+.maintenance::backdrop {
+  background: #0d214a99;
+}
+.maintenance p {
+  font-size: 0.94rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.sshTitle,
+.sshTitle span,
+.sshModes,
+.sshTime,
+.sshField,
+.maintenance a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sshTitle {
+  margin-bottom: 12px;
+}
+.sshTitle span {
+  border-radius: 12px;
+  background: #eaf2ff;
+  padding: 10px;
+  color: var(--blue);
+}
+.sshTitle button,
+.sshField button {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  flex: none;
+}
+.sshTitle button {
+  margin-left: auto;
+  border: none;
+}
+.maintenance a {
+  display: inline-flex;
+  gap: 4px;
+  color: var(--blue);
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+.sshModes {
+  margin: 18px 0 12px;
+}
+.sshModes button {
+  flex: 1;
+  padding: 0 6px;
+}
+.sshModes button[aria-pressed="true"] {
+  border-color: var(--blue);
+}
+.sshInfo,
+.sshTime {
+  background: #f3f6fc;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0 18px;
+}
+.sshTime {
+  padding-block: 10px;
+  font-size: 0.94rem;
+  font-weight: 650;
+}
+.sshTime b {
+  color: var(--blue);
+  margin-left: auto;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+.maintenance .primary {
+  width: 100%;
+}
+.sshSteps {
+  padding-left: 22px;
+  margin: 0;
+}
+.sshSteps li::marker {
+  color: var(--blue);
+  font-weight: 700;
+}
+.sshSteps h3 {
+  margin: 16px 0 8px;
+  font-size: 1rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.maintenance code {
+  letter-spacing: normal;
+  font:
+    0.9rem/1.5 ui-monospace,
+    "SFMono-Regular",
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.sshField {
+  padding: 6px 6px 6px 12px;
+  gap: 5px;
+  border-radius: 14px;
+  background: #0f203e;
+  color: white;
+}
+.sshField code {
+  flex: 1;
+  min-width: 0;
+}
+.sshField button {
+  color: #dbe8ff;
+  background: #243c64;
+  border-color: transparent;
+  border-radius: 9px;
+}
+.maintenance summary {
+  justify-content: flex-start;
+  margin-top: 10px;
+  color: var(--blue);
+}
+.maintenance details p {
+  margin: 8px 0;
+}
+.sshEnd {
+  border-top: 1px solid var(--edge);
+  margin-top: 18px;
+  padding-top: 14px;
+}
+.sshCopied:not(:empty) {
+  position: sticky;
+  bottom: 0;
+  width: fit-content;
+  background: #0d654e;
+  color: white;
+  border-radius: 18px;
+  margin: 8px auto -10px;
+  padding: 6px 14px;
+  font-size: 0.9rem;
+}
+@media (max-width: 460px) {
+  .deskActions {
+    gap: 6px;
+  }
+  .deskActions button {
+    padding: 0 9px;
+  }
+  .deskActions span {
+    display: none;
+  }
 }
 .workspace {
   max-width: 1400px;
@@ -441,6 +610,7 @@ aside section {
 }
 video,
 .grid {
+  outline: 1px solid #1264ffad;
   position: absolute;
   inset: 0;
   width: 100%;
@@ -491,6 +661,27 @@ h3 {
 aside p {
   font-size: 0.91rem;
   margin-top: 12px;
+}
+.route {
+  margin-top: 12px;
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  font-size: 0.91rem;
+}
+.route summary {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--blue);
+}
+.route p {
+  overflow-wrap: anywhere;
+  margin: 6px 0;
+}
+.route button {
+  width: 100%;
+  min-height: 40px;
 }
 .scales {
   margin-top: 12px;

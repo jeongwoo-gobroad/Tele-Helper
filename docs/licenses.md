@@ -30,6 +30,10 @@ Tele-Helper source is distributed under [GNU GPL version 3](../LICENSE). Third-p
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk/blob/main/Sans/LICENSE) | SIL OFL 1.1입니다. 시스템 글꼴을 사용하며 웹 안내에 글꼴 파일을 포함하지 않습니다. 글꼴 자체를 배포하면 별도 저작권 고지와 OFL 전문을 유지합니다. |
 | [tqdm](https://github.com/tqdm/tqdm/blob/master/LICENCE) · [Paramiko](https://github.com/paramiko/paramiko/blob/main/LICENSE) | 가중치 다운로드 도구의 tqdm에는 MPL-2.0과 MIT 저작물이 섞여 있습니다. MPL 파일을 수정·재배포할 경우 해당 파일의 소스를 제공해야 합니다. Paramiko는 LGPL-2.1이며 PC에서 메일 계정을 기기에 연결하는 도구에 사용합니다. |
 
+QR 표시에는 [python-qrcode](https://github.com/lincolnloop/python-qrcode/blob/main/LICENSE) 8.2-1을 사용합니다. 설치한 Debian 저작권 고지의 BSD-3-Clause는 GPL-3.0과 호환됩니다. 별도 사이트로 URL을 보내지 않고 기기에서 QR코드를 만듭니다.
+
+소유자 PC의 SSH 연결 도구는 소스로 제공하며, 확인한 설치본은 [aiortc](https://github.com/aiortc/aiortc/blob/main/LICENSE) 1.18.0과 aioice 0.15.1(BSD-3-Clause), cryptography 49.0.0(Apache-2.0 또는 BSD-3-Clause), Requests 2.34.2(Apache-2.0)를 사용합니다. 설치본의 메타데이터와 기기의 패키지 고지를 대조했습니다. [OpenSSH](https://github.com/openssh/openssh-portable/blob/master/LICENCE)는 운영체제가 제공하는 별도 프로그램을 호출합니다. 이 저장소는 PC용 바이너리나 코덱을 재배포하지 않습니다. 설치 프로그램에 제3자 바이너리를 포함하려면 정확한 빌드별 고지 및 소스 제공 의무를 별도로 점검하세요.
+
 [aiortc 1.11의 의존성 목록](https://github.com/aiortc/aiortc/blob/1.11.0/pyproject.toml)도 확인했습니다. [aioice](https://github.com/aiortc/aioice/blob/main/LICENSE)와 [pylibsrtp](https://github.com/aiortc/pylibsrtp/blob/main/LICENSE)는 BSD-3-Clause, [pyee](https://github.com/jfhbrook/pyee/blob/main/LICENSE)는 MIT, [pyOpenSSL](https://github.com/pyca/pyopenssl/blob/main/LICENSE)과 [google-crc32c](https://github.com/googleapis/python-crc32c/blob/main/LICENSE)는 Apache-2.0입니다. [cryptography](https://github.com/pyca/cryptography/blob/main/LICENSE)는 Apache-2.0 또는 BSD를 선택할 수 있습니다. 배포할 OS의 패키지별 조건은 `/usr/share/doc/<패키지>/copyright`도 대조하세요.
 
 ## 휴대전화 탐지 가중치

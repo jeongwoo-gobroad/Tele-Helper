@@ -8,7 +8,7 @@ from PyQt6.QtGui import QImage
 
 from .services import Services, ServiceError
 from .store import Store
-from .vision import Camera, WIDTH, HEIGHT, annotated, cell_mark
+from .vision import Camera, WIDTH, HEIGHT, annotated, cell_mark, grid_image
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +39,8 @@ class Controller(QObject):
 
     def __init__(self, db_path, services=None):
         super().__init__()
-        self.db = Store(db_path)
         self.services = services or Services()
+        self.db = Store(db_path, default_voice=self.services.env.get("TELE_VOICE"))
         self.mock_camera = self.services.env.get("TELE_MOCK_CAMERA", "1") == "1"
         self.mock = self.mock_camera or self.services.mock
         self.preferences = self.db.preferences()
@@ -48,9 +48,12 @@ class Controller(QObject):
         self.generation = 0
         self.messages = []
         self.lesson = {}
+        self.retries = 0
+        self.suggested_deep = False
         self.camera = self.remote = None
         self.work = ThreadPoolExecutor(max_workers=4)
         self.audio = ThreadPoolExecutor(max_workers=1)
+        self.sample_job = None
         self.queued.connect(self._result)
         self.saved.connect(self._refresh_history)
         self.timer = QTimer(self)
@@ -93,23 +96,49 @@ class Controller(QObject):
                 if value is not None:
                     self.queued.emit(generation, event, value)
 
-        (pool or self.work).submit(worker)
+        return (pool or self.work).submit(worker)
 
     def _result(self, generation, event, data):
         if generation != self.generation or not self.mode:
             return
         if event == "reply":
             if self.camera:
-                self.camera.mark = cell_mark(data.get("cell"), data.pop("grid"))
-            self.messages.append({"role": "assistant", "content": data["text"]})
-            text = data["text"]
-
-            def speak():
-                if self.generation == generation:
-                    self.services.speak(text)
-
-            self._run("spoken", speak, self.audio)
+                self.camera.mark = cell_mark(data.get("cell"), data.pop("grid"), data.pop("bounds"))
+            message = {"role": "assistant", "content": data["text"]}
+            if self.mode == "chat":
+                for key in ("chart", "unit", "sources"):
+                    if data.get(key):
+                        message[key] = data[key]
+            self.messages.append(message)
+            self._speak(data["text"])
         self.changed.emit(event, data)
+        if (event == "reply" and self.mode == "assist" and not self.suggested_deep
+                and 0 < self.preferences["deep_after"] <= self.retries):
+            self.suggested_deep = True
+            self.changed.emit("suggest_deep", {})
+
+    def _speak(self, text, *, sample=False):
+        generation = self.generation
+        options = {key: self.preferences[key] for key in ("ai_voice", "ai_speed", "ai_volume")}
+
+        def play():
+            if self.generation != generation:
+                return
+            self.services.speak(text, **options)
+            if sample:
+                message = "모의 입력 중이라 소리가 나지 않아요." if self.services.mock else "미리 듣기를 마쳤어요."
+                return {"text": message, "busy": False}
+
+        if sample:
+            if self.sample_job and not self.sample_job.done():
+                return
+            if not self.preferences["volume"] or not options["ai_volume"]:
+                self.changed.emit("status", {"text": "소리 크기를 올린 뒤 들어 보세요.", "busy": False})
+                return
+            self.changed.emit("status", {"text": "AI 목소리를 준비하고 있어요.", "busy": True})
+            self.sample_job = self._run("status", play, self.audio)
+        elif options["ai_volume"]:
+            self._run("spoken", play, self.audio)
 
     def _refresh_history(self):
         if self.mode == "history":
@@ -145,6 +174,8 @@ class Controller(QObject):
 
     def _enter(self, mode):
         self.mode = mode
+        self.retries = 0
+        self.suggested_deep = False
         self.generation += 1
         generation = self.generation
 
@@ -169,6 +200,7 @@ class Controller(QObject):
 
     def _leave(self):
         self.generation += 1
+        self.sample_job = None
         # 저장에 실패해도 이전 대화가 새 요청에 섞이지 않게 먼저 분리해요.
         mode, messages = self.mode, self.messages
         self.mode, self.messages, self.lesson = "", [], {}
@@ -184,23 +216,42 @@ class Controller(QObject):
         if mode in ("assist", "learn", "chat") and messages:
             self._store(mode, messages)
 
-    def _ask(self, text):
+    def _ask(self, text, *, web_required=False, deep=False, retry=False):
         mode = self.mode
         if mode not in ("chat", "assist", "learn") or not text:
             return
-        options = self.lesson.copy()
+        options = dict(self.lesson, deep=deep)
+        if mode == "chat":
+            options["web_required"] = web_required
+        view = None
         if self.camera:
-            options["image"], options["grid"] = self.camera.snapshot()
+            view = self.camera.snapshot()
             self.camera.mark = None
+        # 같은 단계의 버튼 입력만 세요. 새 질문이나 진행, 모델 변경은 새로 시작해요.
+        repeated = mode == "assist" and retry and not deep and text == "잘 안돼요"
+        self.retries = self.retries + 1 if repeated else 0
+        if not repeated:
+            self.suggested_deep = False
         self.services.stop_speaking()
         self.messages.append({"role": "user", "content": text})
         history = self.messages.copy()
-        self.changed.emit("status", {"text": "답변을 준비하고 있어요.", "busy": True})
+        self.changed.emit("status", {"text": "답변을 준비하고 있어요…", "busy": True})
+        generation = self.generation
+
+        def progress(text):
+            if generation != self.generation:
+                raise ServiceError("대화가 끝났어요.")
+            self.queued.emit(generation, "partial", {"text": text})
 
         def generate():
-            answer = self.services.ask(mode, history, **options)
-            if mode == "assist":
+            if generation != self.generation:
+                return
+            if view is not None:
+                options["image"], options["grid"] = grid_image(view.phone)
+            answer = self.services.ask(mode, history, on_text=progress, **options)
+            if view is not None:
                 answer["grid"] = options["grid"]
+                answer["bounds"] = view.bounds
             return answer
 
         self._run("reply", generate)
@@ -243,7 +294,8 @@ class Controller(QObject):
                 self._leave()
             elif name == "learn":
                 self.lesson = data.copy()
-                self._ask(data["situation"] + " 연습을 시작해 주세요.")
+                deep = self.lesson.pop("deep", False) is True
+                self._ask(data["situation"] + " 연습을 시작해 주세요.", deep=deep)
             elif name == "record":
                 self.services.start_recording()
                 self.changed.emit(
@@ -259,13 +311,7 @@ class Controller(QObject):
                 mode = self.mode
 
                 def transcribe():
-                    text = self.services.transcribe(wav, lang)
-                    if (
-                        mode == "chat"
-                        and self.services.mock
-                        and not self.services.env.get("TELE_MOCK_TRANSCRIPT")
-                    ):
-                        text = "사과 두 개와 배 세 개를 그림으로 비교해 주세요."
+                    text = self.services.transcribe(wav, lang, scenario=mode)
                     return {"text": text}
 
                 self.changed.emit(
@@ -273,13 +319,21 @@ class Controller(QObject):
                 )
                 self._run("transcript", transcribe)
             elif name == "send":
-                self._ask(data["text"].strip())
+                self._ask(
+                    data["text"].strip(), web_required=data.get("web_required") is True,
+                    deep=data.get("deep") is True, retry=data.get("retry") is True,
+                )
             elif name == "reserve" and self.mode == "reserve":
                 self._book(data)
+            elif name == "voice_sample" and self.mode == "settings":
+                self._speak("안녕하세요. 이 목소리로 안내해 드릴게요.", sample=True)
             elif name == "settings":
+                before = self.preferences
                 self.preferences = self.db.update(data)
                 self.changed.emit("settings", self.preferences)
-                if not self.services.mock:
+                if not self.services.mock and any(
+                    before[key] != self.preferences[key] for key in ("volume", "gain")
+                ):
                     values = self.preferences.copy()
                     self._run("volume", lambda: audio_settings(values), self.audio)
             elif name == "shutdown":

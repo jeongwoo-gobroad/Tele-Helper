@@ -2,14 +2,72 @@
 
 The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/). The app uses the Sites Vinext starter with a Worker API and one D1 table. React and Lucide provide the desktop interface. The public repository includes a portable manifest without the production project ID or secrets.
 
-## Connection lifecycle
+**소유자용 SSH 관리**는 [컴퓨터 등록과 접속 안내](maintenance/README.md)를 따르세요. 이 기능을 직접 활성화하면 등록한 컴퓨터에서 부모님의 통화나 화면 공유 없이 기기를 관리할 수 있습니다. 관리 도구는 카메라와 마이크를 사용하지 않으며 기기의 기존 SSH 로그인 정책이 적용됩니다.
 
-- The Pi initiates polling only after local consent. It checks for an offer every two seconds for up to five minutes. Each consent accepts at most one call.
+## 브라우저에서 지원하기
+
+1. 부모님이 기기에서 **정우한테 지원받기**를 열고 안내를 읽은 뒤 **동의하고 연결하기**를 누릅니다. 휴대전화에 비밀번호나 인증번호가 보이면 공유를 중단합니다.
+2. 헬퍼는 PC나 Mac의 브라우저에서 위 HTTPS 주소를 확인하고 로그인합니다. **연결하기**를 누른 뒤 마이크 사용을 허용하면 양방향으로 대화할 수 있습니다. 마이크를 사용할 수 없어도 화면과 상대방 소리를 받습니다. 자동 재생이 차단되면 **소리 켜기**를 누릅니다.
+3. **직접 연결됨** 또는 **중계 연결됨**을 확인합니다. **가리키기**로 위치를 짚거나 **칸 표시**를 선택해 휴대전화 화면에서 원하는 칸을 누릅니다. **자동**은 화면의 복잡도에 따라 열 수를 고릅니다. 열 수를 직접 선택해도 행 수는 휴대전화 비율에 맞춰 달라집니다. 화면을 실제로 누르는 사람은 부모님입니다.
+4. 메모를 입력하고 **메모 보내기**를 누릅니다. **전달됨**은 기기가 메모를 받았다는 뜻입니다. 부모님의 열람 여부는 별도로 확인하세요. 기기에는 가장 최근 메모가 표시됩니다.
+5. 브라우저의 **연결 종료**, 부모님 기기의 **공유 끝내기** 또는 **홈**으로 통화를 끝냅니다. 다시 연결할 때는 기기에서 새로 동의합니다. 공용 PC에서는 **로그아웃**까지 마칩니다.
+
+## 직접 연결이 어려울 때
+
+일부 통신사나 회사 네트워크에서는 직접 연결이 실패할 수 있습니다. 브라우저 대기 화면에서 **직접 연결이 안 될 때 → 중계 설정 열기**를 눌러 신뢰하는 TURN 제공사의 단기 인증 JSON 파일을 선택합니다. **중계 서버** 옆의 도메인을 제공사 안내와 대조하고, 부모님이 공유를 시작하면 **연결하기**를 누릅니다. 중계 연결은 직접 연결 실패 시 자동으로 시작되지 않습니다.
+
+브라우저는 선택한 파일을 로컬에서 해석하고 설정을 메모리에 둡니다. 통화 종료 후에도 설정이 유지됩니다. **직접 연결로 전환**, 로그아웃 또는 새로고침으로 해제합니다. 다운로드한 원본 파일은 컴퓨터에 남습니다. 만료된 인증은 제공사에서 갱신한 파일을 다시 선택하세요.
+
+- 파일은 최대 16 KiB의 JSON 객체입니다. `urls`에는 한 개의 TURN 주소 또는 주소 배열을 넣고 `username`과 `credential`에는 임시 사용자 이름과 임시 암호를 넣습니다. 각 문자열은 1~1,024자이며 공백과 ASCII 제어 문자를 넣을 수 없습니다.
+- [파일 해석 코드](app/turn.ts)는 `turn:` 및 `turns:`의 도메인 주소를 선별합니다. 사용 가능한 주소들은 같은 호스트여야 합니다. UDP를 우선하고 하나의 주소만 선택합니다. 포트는 1~65535 범위이며 `turns:`와 UDP 조합, IP 주소, 일부 로컬 도메인은 제외합니다. 주소 형식을 검사해도 운영자의 신뢰성이나 실제 연결 가능성까지 확인할 수는 없습니다.
+- 파일과 TURN 계정 정보는 Sites의 연결 API에 업로드하지 않습니다. 브라우저가 TURN 서버에 인증하며, 이 서버를 통해 암호화된 통화 트래픽이 이동합니다. 운영자는 네트워크 주소, 연결 시간과 트래픽 양을 관찰할 수 있고 요금을 부과할 수 있습니다. 단기 인증 전용 파일만 사용하세요. 장기 API 키, 로그인 비밀번호, 기기 설정 파일을 선택하거나 저장소에 올리지 마세요.
+- 브라우저 쪽에서만 TURN을 사용합니다. 기기 쪽에서 필요한 외부 UDP 통신이 차단된 환경에서는 중계도 실패할 수 있습니다. 이 경우 다른 네트워크에서 다시 시도합니다.
+
+## Support call lifecycle
+
+- The touch app initiates call polling only after local consent. It checks for an offer every two seconds for up to five minutes. Each consent accepts at most one call.
 - The helper signs in at the family’s HTTPS origin. A fresh challenge expires after 60 seconds. The browser derives a verifier from the account name, a zero byte and the password, using PBKDF2-HMAC-SHA256 with a random salt and 600,000 iterations. It signs the one-use challenge with HMAC-SHA256. The Worker verifies the proof and issues a 30-minute bearer token kept in browser memory. The login form does not send a plaintext password. This mechanism requires a trustworthy HTTPS page and does not replace strong device credentials.
-- The Worker accepts one pending offer at a time. An authenticated Pi takes the offer and submits one answer. The helper consumes the answer. The offer expires after 45 seconds and the answer after 35 seconds. D1 expiry is checked on reads. Unclaimed expired rows are removed on a subsequent challenge or login. SDP can contain candidate network addresses. Do not log request bodies.
-- ICE tries direct connectivity with a STUN server. There is no TURN fallback or open inbound HTTP listener on the Pi. Some carrier, enterprise and symmetric NAT networks will fail. Once connected, signaling polling stops. DTLS/SRTP carries media and the WebRTC data channel carries commands. A helper session token expiring does not end an already established call.
-- Video is 480×960. Pointer coordinates are fractions of the frame. The `guide` channel accepts `point` with `x,y`, `box` with `x,y,w,h`, `clear`, and `note` with up to 140 characters. Only receipt of `note-ok` changes the note control to delivered. A lost connection requires new consent.
+- The Worker keeps one pending offer. A newer offer replaces an unclaimed one, so use one helper tab at a time. An authenticated Pi takes the offer and submits one answer. The helper consumes the answer. The offer expires after 45 seconds and the answer after 35 seconds. D1 expiry is checked on reads. Unclaimed expired rows are removed on a subsequent challenge or login. SDP can contain candidate network addresses. Do not log request bodies.
+- By default, both peers use STUN to discover direct routes. Selecting a trusted TURN file switches the browser to relay-only ICE. It checks for a relay candidate before submitting the offer. The Pi continues to use STUN. The browser requests `max-bundle` for video, audio and the data channel. There is no inbound HTTP listener on the Pi. Signaling polling ends on receipt of the answer. Sites does not carry media or guide commands. An expired helper token does not end an established call.
 - With real audio enabled, each speaker's non-silent audio is transcribed in chunks of up to 15 seconds on the Pi using the configured OpenAI service. The device stores text and a session summary. Mock audio sends silence, consumes incoming audio without playback and records only the helper’s notes.
+
+## Guide channel and phone geometry
+
+The browser creates one ordered WebRTC data channel named `guide`. Both peers use the full 480×960 video frame as the coordinate system, with the origin at the upper left. The horizontal values `x,w` are fractions of the frame width and `y,h` are fractions of its height. An annotation describes a location on the image and never injects an input event into the phone.
+
+|Direction|Payload|Effect|
+|---|---|---|
+|Pi → browser|`{"type":"grid","x":0.03125,"y":0.025,"w":0.9375,"h":0.95,"columns":4}`|The example bounds enclose a 450×912 phone image with 15 px horizontal and 24 px vertical margins.|
+|Pi → browser|`{"type":"grid","missing":true}`|Clear the current mark, hide the grid and suspend new pointer and box placement until detection resumes.|
+|Browser → Pi|`point` with `x,y`, or `box` with `x,y,w,h`|Show the point or cell. The browser ignores clicks in the margins when geometry is available.|
+|Browser → Pi|`{"type":"clear"}`|Remove the current mark.|
+|Browser → Pi|`note` with a nonempty `text`|Deliver up to 140 characters to the device.|
+|Pi → browser|Literal string `note-ok`|Acknowledge a note in send order. The browser marks it delivered only if the draft revision still matches.|
+
+The Pi checks for changed bounds or column counts about twice per second. The browser starts with a full-frame 4-column fallback. A valid geometry message replaces it with the phone rectangle and its suggested 2, 4 or 8 columns. Invalid messages are ignored. The browser accepts rectangles contained in the frame with a physical height-to-width ratio between 1 and 3. For the selected column count, both peers compare the two neighboring integer row counts and pick the cell height closest to the cell width in pixels. This keeps cells nearly square on different phones. The selected box is sent in full-frame coordinates so the Pi can draw it directly.
+
+See [browser geometry](app/grid.ts), [phone detection](../server/tele/vision.py) and [Pi signaling and commands](../server/tele/remote.py).
+
+## Optional owner maintenance
+
+[Owner setup and quick start](maintenance/README.md) covers computer registration, SSH host key pinning, direct and TURN modes, the single-client listener, and revocation. The [maintenance dialog](app/maintenance.tsx) issues pairing information for the installed `tele-ssh` command. The browser never opens a shell. Enabling the separate [user service](../server/deploy/tele-maintenance.service) lets the Pi accept signed owner requests without starting the touch app. Disabling the service terminates this maintenance path independently of calls.
+
+The [Worker](app/api/link/route.ts) uses the existing `POST /api/link` endpoint and a separate `ssh:` namespace in the D1 mailbox. All requests below use JSON with an `action` field and the corresponding bearer credential. The browser, CLI and Pi have distinct roles.
+
+|Action|Caller and inputs|Result and lifetime|
+|---|---|---|
+|`ssh-issue`|Signed-in helper browser|Returns a 32-character hexadecimal `id` a 64-character hexadecimal `password` and `ttl` in seconds, capped by the remaining login time. The Worker stores a SHA-256 digest of the password. A ticket can start one offer within 180 seconds. The shared device limit is six issues per minute.|
+|`ssh-offer`|CLI with ticket password, `id`, `sdp`, `stamp` and `signature`|Atomically changes an unused ticket to a pending offer for 60 seconds.|
+|`ssh-claim`|Pi with device token|Returns `{"waiting":true}` or takes one offer and returns its four fields. The Pi has 45 seconds to submit an answer.|
+|`ssh-answer`|Pi with device token, `id` and `sdp`|Makes one answer available for 45 seconds.|
+|`ssh-poll`|CLI with ticket password and `id`|Returns `{"sdp":null}` while waiting. A successful read returns the answer as `sdp` and consumes it.|
+|`ssh-cancel`|Issuing browser session and `id`|Invalidates an unused ticket, an outstanding request or an unconsumed answer.|
+
+Each stage is capped by the issuing helper session's expiry. Closing the dialog requests cancellation. Logout invalidates all outstanding tickets for that browser session. An established transport continues until the local client exits, the device service stops, the network fails or the one-hour stream limit is reached. An expired or consumed ticket cannot reconnect it.
+
+The Worker checks the Unix timestamp within 60 seconds and the format of the 128-character lowercase hexadecimal signature. The [device](../server/tele/maintenance.py) verifies the Ed25519 signature against its registered owner key, requires a timestamp within 75 seconds and rejects a repeated ticket during that window. The [signed message](../server/tele/ssh_link/__init__.py) consists of the channel label, ticket ID, timestamp and SHA-256 digest of the exact offer SDP, separated by newlines. Keep both clocks synchronized.
+
+Offer and answer allow one WebRTC application media section, up to 44,000 characters of SDP and no audio or video. The Pi accepts one reliable ordered data channel named `tele-ssh-v1`, connecting it only to the Pi's existing OpenSSH service on `127.0.0.1:22`. Sites handles signaling. SSH authentication and shell traffic pass through the resulting WebRTC transport. Keep owner keys, pairing passwords, TURN files, bearer tokens and raw SDP out of logs, builds and version control.
 
 ## 사이트를 새로 운영할 때
 
@@ -39,10 +97,11 @@ Pi의 `~/tele/.env`에는 `TELE_SITE`를 배포된 HTTPS 주소로, `TELE_DEVICE
 
 ## Build and check
 
-Use Node 22.13 or later. In this directory run:
+Use Node 24 for the TypeScript module tests. The app build requires Node 22.13 or later. Run these commands from `client/`.
 
 ```sh
 npm ci --include=dev --include=optional
+node --test test/turn.test.mjs test/grid.test.mjs test/link.test.mjs
 npx tsc --noEmit
 npm run build
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_spotty_cargill.sql
@@ -50,5 +109,9 @@ npm run dev
 ```
 
 Apply each migration once. Supply disposable test secrets through local Worker bindings, never a production verifier. Without the three settings the API returns 503. With test settings, verify that unauthenticated offer and answer requests fail, a consumed challenge cannot be reused, and no signaling requests occur while sending a note on an established connection. Use the Sites publishing workflow to save the matching source commit and deployment archive. GitHub Pages hosts the introduction separately.
+
+[Link tests](test/link.test.mjs) run the route against an in-memory SQLite database created from the existing migration. They cover pairing, concurrent requests, expiry, cancellation, logout, rate limits and isolation from calls. They use temporary bindings and do not contact Sites, open SSH or verify the device's owner key.
+
+For an end-to-end check, use synthetic video and audio, then repeat with fresh device consent for each route. Inspect the selected candidate pair via `RTCPeerConnection.getStats()`. In relay mode the selected browser candidate must be `relay`. Check that decoded frames and audio packet counts advance, the margins reject clicks, the same grid cell appears on both screens, a note is acknowledged, and either side can hang up. Test separate networks when assessing direct internet reachability. A same-router session with a public candidate can still use NAT loopback. Keep raw SDP, addresses, application tokens, TURN files and private media out of logs and screenshots.
 
 [Source](../README.md) · [한국어 안내](../README.ko.md) · [Notices](../docs/licenses.md)

@@ -11,6 +11,7 @@ __pycache__/
 .gmail*
 gmail.json
 *client_secret*.json
+turn-credentials*.json
 *.pem
 *.key
 *.sqlite*
@@ -24,3 +25,5 @@ dist/
 .dev.vars*
 *.tsbuildinfo
 .sites-runtime/
+/build/
+*.egg-info/

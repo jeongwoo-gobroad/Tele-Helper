@@ -21,6 +21,35 @@ _AUTH_ERROR = "예약을 보내려면 먼저 정우가 구글 계정을 연결�
 _UNCERTAIN = "메일이 보내졌는지 알 수 없어요. 다시 보내기 전에 정우에게 확인해 주세요."
 
 
+def _send_rejection(status: int, error: dict) -> str:
+    # 두 형식의 사유 코드만 보고, 계정이나 프로젝트가 담긴 원문은 표시하지 않아요.
+    if error.get("code", status) != status:
+        return _UNCERTAIN
+    reasons = {
+        item["reason"]
+        for group in ("details", "errors")
+        if isinstance(error.get(group), list)
+        for item in error[group]
+        if isinstance(item, dict) and isinstance(item.get("reason"), str)
+    }
+    if isinstance(error.get("status"), str):
+        reasons.add(error["status"])
+    if not reasons and "code" not in error:
+        return _UNCERTAIN
+    if status == 403 and reasons & {"SERVICE_DISABLED", "accessNotConfigured"}:
+        return "메일을 보내지 못했어요. 정우에게 Gmail API를 켜 달라고 해 주세요."
+    if status == 429 or reasons & {
+        "rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded", "quotaExceeded",
+        "RATE_LIMIT_EXCEEDED", "QUOTA_EXCEEDED", "RESOURCE_EXHAUSTED",
+    }:
+        return "지금은 메일을 보낼 수 있는 횟수를 넘었어요. 나중에 다시 시도해 주세요."
+    if status == 401 or reasons & {"authError", "UNAUTHENTICATED"}:
+        return "메일을 보내지 못했어요. 정우에게 구글 계정을 다시 연결해 달라고 해 주세요."
+    if status == 403:
+        return "메일을 보내지 못했어요. 정우에게 구글의 메일 보내기 권한을 확인해 달라고 해 주세요."
+    return "구글이 메일을 받지 않았어요. 정우에게 예약 설정을 확인해 달라고 해 주세요."
+
+
 def verified_sender(access: str, expected: str) -> None:
     user = request_json(
         "GET", "https://openidconnect.googleapis.com/v1/userinfo", _AUTH_ERROR,
@@ -112,8 +141,9 @@ def reserve(env, topic: str, slot: str) -> str:
     raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
     result = request_json(
         "POST", _SEND_URL, _UNCERTAIN, headers={"Authorization": f"Bearer {access}"}, json={"raw": raw},
+        rejection=_send_rejection,
     )
     message_id = result.get("id")
-    if not isinstance(message_id, str) or not message_id.strip():
+    if "error" in result or not isinstance(message_id, str) or not message_id.strip():
         raise ServiceError(_UNCERTAIN)
     return message_id

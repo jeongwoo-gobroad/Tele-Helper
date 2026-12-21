@@ -1,0 +1,15 @@
+[Unit]
+Description=Tele Helper owner SSH over WebRTC
+ConditionPathExists=%h/tele/state/maintenance.pub
+
+[Service]
+Type=simple
+WorkingDirectory=%h/tele
+ExecStart=/usr/bin/python3 -m tele.maintenance
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target
