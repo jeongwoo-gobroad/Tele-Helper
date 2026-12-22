@@ -1,5 +1,7 @@
 /.local/
 /output/
+cost_*.csv
+day-cycle*.jsonl
 /.playwright-cli/
 __pycache__/
 *.py[cod]

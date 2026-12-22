@@ -77,6 +77,8 @@ The example environment starts with mock inputs and offline AI. Set `OPENAI_API_
 
 ## Privacy and testing
 
+The [daily usage check](docs/benchmarks/day.md) exercises an hour of English and Japanese practice and five spoken questions. It runs offline by default. Only `--live` runs at real-time pace and uses paid transcription, replies, search and summaries. Compare the receipts against two project cost exports locally. Keep the exports private.
+
 Sites handles sign-in and initial WebRTC signaling. Peers normally exchange video, audio, pointers and notes directly. When direct connections fail, the helper can load a trusted, short-lived TURN configuration in the browser for an encrypted relay call. The relay can see connection metadata. Its credentials stay out of Sites and the device. See [connection options](client/README.md).
 
 **Before sending a question or progress update, cover passwords, verification codes, payment details and private notifications.** For each online guidance request, the Pi sends OpenAI the conversation text and two JPEGs from the same frame. One shows the detected phone area at its original resolution for reading text and icons. The other has a grid for locating the target. The model is instructed to keep private details out of search queries. This does not redact the images or transcript. Camera and audio mocks alone still allow paid AI and search requests. Use `TELE_OFFLINE=1` for offline practice.
