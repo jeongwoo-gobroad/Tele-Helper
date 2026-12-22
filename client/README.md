@@ -14,6 +14,14 @@ The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/)
 4. 메모를 입력하고 **메모 보내기**를 누릅니다. **전달됨**은 기기가 메모를 받았다는 뜻입니다. 부모님의 열람 여부는 별도로 확인하세요. 기기에는 가장 최근 메모가 표시됩니다.
 5. 브라우저의 **연결 종료**, 부모님 기기의 **공유 끝내기** 또는 **홈**으로 통화를 끝냅니다. 다시 연결할 때는 기기에서 새로 동의합니다. 공용 PC에서는 **로그아웃**까지 마칩니다.
 
+## 와이파이나 인터넷 주소가 바뀔 때
+
+처음 연결할 때와 같은 방법으로 시작하세요. 두 기기가 연결할 때마다 현재 네트워크에서 통신할 주소를 새로 찾습니다. 집의 공인 IP나 기기의 내부 IP를 입력할 필요가 없습니다.
+
+- **공유 요청을 기다리는 중** 부모님 기기의 인터넷이 잠시 끊겨도 처음 동의한 시점부터 5분 동안 새 요청을 기다립니다. 홈을 누르면 대기를 중단합니다. 헬퍼의 연결 요청이 만료됐다면 기기에서 계속 기다리고 있는지 확인하고 **연결하기**를 다시 누르세요.
+- **통화 중** 브라우저가 일시적인 끊김을 감지하면 **연결 확인 중**을 표시합니다. 최대 10초 동안 이전 영상을 숨기고 가리키기, 칸 표시와 메모 전송을 멈춥니다. 같은 연결이 살아나면 이어서 안내할 수 있습니다. 기다리는 중에도 **연결 종료**를 누를 수 있습니다.
+- **통화가 종료되면** 부모님이 공유를 다시 시작한 뒤 헬퍼가 연결합니다. 새 망에서 직통 연결이 막히면 아래의 중계 연결을 시도하세요. 관리용 SSH가 끊긴 경우에는 [새 연결 정보를 발급](maintenance/README.md#네트워크가-바뀌면)받으세요.
+
 ## 직접 연결이 어려울 때
 
 일부 통신사나 회사 네트워크에서는 직접 연결이 실패할 수 있습니다. 브라우저 대기 화면에서 **직접 연결이 안 될 때 → 중계 설정 열기**를 눌러 신뢰하는 TURN 제공사의 단기 인증 JSON 파일을 선택합니다. **중계 서버** 옆의 도메인을 제공사 안내와 대조하고, 부모님이 공유를 시작하면 **연결하기**를 누릅니다. 중계 연결은 직접 연결 실패 시 자동으로 시작되지 않습니다.
@@ -27,7 +35,8 @@ The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/)
 
 ## Support call lifecycle
 
-- The touch app initiates call polling only after local consent. It checks for an offer every two seconds for up to five minutes. Each consent accepts at most one call.
+- The touch app initiates call polling only after local consent. It checks for an offer every two seconds for up to five minutes. During a temporary network outage or HTTP 502, 503 or 504 it waits 2, 4 and then 8 seconds between checks. A successful check restores the regular interval. Recovery never extends the deadline. Each consent accepts at most one call. An answer is sent only once.
+- Both peers gather fresh ICE candidates on every new connection. During a WebRTC `disconnected` event the browser hides the frozen frame and blocks annotation and note sends for up to 10 seconds. The same peer returning to `connected` resumes guidance. A timeout, terminal failure, channel closure or manual hangup ends the session. A new call needs new consent.
 - The helper signs in at the family’s HTTPS origin. A fresh challenge expires after 60 seconds. The browser derives a verifier from the account name, a zero byte and the password, using PBKDF2-HMAC-SHA256 with a random salt and 600,000 iterations. It signs the one-use challenge with HMAC-SHA256. The Worker verifies the proof and issues a 30-minute bearer token kept in browser memory. The login form does not send a plaintext password. This mechanism requires a trustworthy HTTPS page and does not replace strong device credentials.
 - The Worker keeps one pending offer. A newer offer replaces an unclaimed one, so use one helper tab at a time. An authenticated Pi takes the offer and submits one answer. The helper consumes the answer. The offer expires after 45 seconds and the answer after 35 seconds. D1 expiry is checked on reads. Unclaimed expired rows are removed on a subsequent challenge or login. SDP can contain candidate network addresses. Do not log request bodies.
 - By default, both peers use STUN to discover direct routes. Selecting a trusted TURN file switches the browser to relay-only ICE. It checks for a relay candidate before submitting the offer. The Pi continues to use STUN. The browser requests `max-bundle` for video, audio and the data channel. There is no inbound HTTP listener on the Pi. Signaling polling ends on receipt of the answer. Sites does not carry media or guide commands. An expired helper token does not end an established call.

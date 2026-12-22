@@ -6,6 +6,14 @@ Tele Helper lets an older adult ask a family member or AI for help with a smartp
 
 <img alt="Tele-Advisor Astra desktop enclosure, CAD rendering" src="docs/assets/astra.png" width="650">
 
+## Wi-Fi update · 23 December 2026
+
+Available on `main` after the 1.2.0 release. Preview the [Wi-Fi settings](https://jeongwoo-gobroad.github.io/Tele-Helper/?lang=en&screen=wifi#tour) and [touch keyboard](https://jeongwoo-gobroad.github.io/Tele-Helper/?lang=en&screen=wifi-keyboard#tour).
+
+- Check the signal in the top bar and join a network on the touchscreen. The app encrypts an entered password after a successful connection and looks for the last selected protected network at startup.
+- During a brief interruption, the helper hides the picture and waits up to 10 seconds. If the call ends, the parent approves sharing again. A dropped SSH session requires a fresh ticket.
+- In [Pi 5 tests](docs/verification.md#와이파이와-외부망-연결), restarting the app rejoined a saved hotspot in 9.0 seconds with Wi-Fi disconnected and 11.1 seconds when switching from another network. Each condition was measured once. A call with simulated audio and video and a separate SSH login succeeded across two different public IP addresses.
+
 ## What’s new in 1.2.0
 
 - **On-device speech** is now the default. On a Raspberry Pi 5, loading Korean, Japanese and US English voices at startup cut [first-sentence synthesis time](docs/verification.md#앱-시작-시-음성-모델-준비) by 0.83–0.90 seconds across three test sentences. Speech recognition and AI replies can still incur API charges.
@@ -14,6 +22,10 @@ Tele Helper lets an older adult ask a family member or AI for help with a smartp
 - **The family helper’s name** comes from [`TELE_HELPER_NAME`](docs/services.md#가족-이름-설정) on the Pi. Public examples use 가족 (family).
 
 ## Using the device
+
+Check the Wi-Fi signal in the top bar. To switch networks, open **설정 → 와이파이** (Settings → Wi-Fi), select a network, then tap **연결하기** (Connect). A [touch keyboard](docs/ui.md#와이파이-연결하기) appears when a password is needed. End any screen sharing before entering a password. The signal shows the Pi’s link to the router. An internet connection is still needed for online services.
+
+At startup the app looks for the last protected network you connected to in Settings. If the name and security type match, it prefers that network even if the Pi is on another Wi-Fi network. If it is out of range, the current connection stays in place. Tap **앱 시작 때 연결** to remember an already connected protected network. **자동 연결 해제** clears the app’s saved choice and any password it stored. NetworkManager keeps its own saved networks and may still reconnect. The app never chooses an open network for automatic connection.
 
 1. The parent opens the family support tile and approves sharing on the touchscreen.
 2. The helper signs in from a PC or Mac and connects. Allow microphone access for two-way voice. The published helper is for the configured family account. A new household needs its own site and credentials.
@@ -46,6 +58,8 @@ In **설정 → AI 목소리 설정**, switching to **기기에서 읽기** (on 
 
 An optional [SSH connector](client/maintenance/README.md) can run independently of a call when the Pi is online. Pair a trusted PC or Mac and pin the Pi host key once. After signing in, choose SSH and request a single-use tunnel password. Run the displayed command on the paired computer, then authenticate to the existing OpenSSH account. The separate service does not start screen sharing. No router port forwarding is needed.
 
+After a Wi-Fi or IP change, each new connection discovers the current addresses. An active call or SSH session can drop. If a call ends, the parent approves sharing again and the helper starts a new call. For SSH, request a new tunnel password and use the updated command. On restrictive networks, see [TURN and connection options](client/README.md).
+
 ## Install the device server
 
 Use 64-bit Raspberry Pi OS Trixie with a Wayland desktop, desktop auto-login and a portrait 720×1280 display. Keep existing device secrets and history in place when updating.
@@ -68,6 +82,8 @@ sh deploy/install.sh
 Set `TELE_HELPER_NAME=가족` in the Pi’s private `~/tele/.env`. Replace the value with a short name (1–6 Korean or Latin letters, including internal spaces). Run `systemctl --user restart tele-helper`. The Pi uses this name in family support, booking emails and history. Missing or invalid names default to 가족 (family). Public screenshots always use 가족. Login and SSH accounts stay separate.
 
 The installer downloads pinned [LibreYOLO YOLO9 Tiny](https://huggingface.co/LibreYOLO/libreyolo-web) weights, checks their SHA-256 digest and installs the desktop entry. On graphical login it starts the systemd user unit. Check with `systemctl --user status tele-helper`. The unit does not need a separate enable step.
+
+For [Wi-Fi setup](docs/hardware.md#와이파이-설치-점검), use NetworkManager and `python3-gi` with an active desktop account allowed to scan and change networks. The app can reuse a saved NetworkManager profile without reading its password. When you type a new password and connect successfully, the app encrypts its copy in `~/tele/state/` and keeps the key separately in `~/.config/tele-helper/`. Protect both directories and the Pi account. Keep credentials out of `.env`, support history and public backups.
 
 The same scripts install [Kitten TTS 2 Mini](https://huggingface.co/KittenML/kitten-tts-2-mini) in a separate Python environment, verify the model and voices by SHA-256 and synthesize three test phrases. Run both installation scripts after upgrading an existing device. See the [license notes](docs/licenses.md#기기-내-음성-합성). With mock audio and `TELE_LOCAL_AUDIO_TEST=1`, local synthesis runs in memory without speaker playback. To save public samples in a new private directory, run `.venv-tts/bin/python -m checks.local_tts --full --save ~/tele-qa/voice-samples` from `~/tele`.
 

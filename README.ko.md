@@ -6,6 +6,14 @@
 
 <img alt="Tele-Advisor Astra 탁상형 기기의 조립 렌더링" src="docs/assets/astra.png" width="650">
 
+## 와이파이 연결 업데이트 · 2026년 12월 23일
+
+1.2.0 공개 후 `main`에 추가했습니다. [와이파이 설정 화면](https://jeongwoo-gobroad.github.io/Tele-Helper/?screen=wifi#tour)과 [비밀번호 자판](https://jeongwoo-gobroad.github.io/Tele-Helper/?screen=wifi-keyboard#tour)을 미리 볼 수 있습니다.
+
+- 상단에서 신호를 확인하고 화면 자판으로 와이파이를 설정합니다. 직접 입력한 비밀번호는 연결에 성공한 뒤 암호화해 저장합니다. 앱을 다시 열면 마지막으로 선택한 보안 무선망을 먼저 찾습니다.
+- 통화가 잠시 끊기면 헬퍼는 화면을 가리고 최대 10초간 기다립니다. 통화가 끝나면 다시 공유에 동의해야 합니다. SSH가 끊기면 새 접속 정보를 발급받습니다.
+- [Pi 5 실기기 시험](docs/verification.md#와이파이와-외부망-연결)에서 앱을 다시 열고 저장된 핫스팟에 연결되기까지 무선 연결이 없을 때 9.0초, 다른 와이파이에 연결돼 있을 때 11.1초가 걸렸습니다. 각 조건을 한 번씩 측정했습니다. 공인 IP가 다른 두 회선에서 모의 영상·음성 통화와 SSH 접속을 각각 확인했습니다.
+
 ## 1.2.0에서 달라진 점
 
 - **기기에서 읽기**가 기본입니다. 앱을 열 때 한국어·일본어·미국 영어 음성을 미리 준비합니다. Raspberry Pi 5에서 준비를 마친 뒤 [첫 문장을 만드는 시간](docs/verification.md#앱-시작-시-음성-모델-준비)이 예문별로 0.83~0.90초 줄었습니다. 음성 인식과 AI 답변에는 여전히 API 비용이 들 수 있습니다.
@@ -14,6 +22,10 @@
 - **가족 이름**은 기기의 [`TELE_HELPER_NAME` 설정](docs/services.md#가족-이름-설정)에서 읽어 옵니다. 공개 예시에는 ‘가족’으로 표시합니다.
 
 ## 처음 사용하기
+
+상단의 와이파이 표시로 기기와 공유기 사이의 신호 세기를 확인하세요. 다른 와이파이를 쓰려면 **설정 → 와이파이**에서 이름을 고르고 **연결하기**를 누르세요. 비밀번호가 필요하면 [화면 자판](docs/ui.md#와이파이-연결하기)이 나옵니다. 비밀번호를 입력하기 전에 화면 공유를 끝내세요. 신호가 강해도 공유기가 인터넷에 연결돼 있어야 온라인 기능을 쓸 수 있습니다.
+
+앱이 시작되면 설정에서 마지막으로 연결한 비밀번호가 있는 와이파이를 먼저 찾습니다. 이름과 보안 방식이 일치하면 다른 와이파이에 연결된 상태에서도 그쪽으로 바꿉니다. 찾지 못하면 현재 연결을 유지합니다. 이미 연결된 와이파이는 **앱 시작 때 연결**을 눌러 기억할 수 있습니다. **자동 연결 해제**를 누르면 앱이 기억한 이름과 비밀번호를 지웁니다. 운영체제에 저장된 연결은 그대로 남아 다시 연결될 수 있습니다. 비밀번호가 없는 와이파이는 앱이 자동으로 선택하지 않습니다.
 
 1. 부모님이 **가족한테 지원받기**를 열고 **동의하고 연결하기**를 누릅니다.
 2. 가족은 PC 또는 Mac에서 [헬퍼 웹](https://tele-helper.xoild.chatgpt.site/)에 로그인한 뒤 **연결하기**를 누릅니다. 통화하려면 브라우저에 마이크 사용을 허용합니다.
@@ -53,6 +65,8 @@ AI는 [누를 곳](docs/ui.md#누를-곳-확인하기)을 테두리가 있는 �
 
 **소유자 유지보수**는 [등록한 PC 또는 Mac](client/maintenance/README.md)에서 기기가 켜져 있고 인터넷에 연결된 동안 사용할 수 있습니다. 통화나 화면 공유를 시작할 필요가 없습니다. 헬퍼의 SSH 메뉴에서 최대 3분간 유효한 일회용 터널 비밀번호를 발급받고, 표시된 명령을 실행한 뒤 기존 SSH 계정으로 인증합니다.
 
+와이파이나 IP 주소가 바뀌면 새 연결을 시작할 때 양쪽의 현재 주소를 다시 찾습니다. 기존 통화나 SSH 연결은 끊길 수 있습니다. 통화가 끝났다면 부모님이 다시 공유에 동의하고 가족이 새로 연결하세요. SSH는 일회용 터널 비밀번호를 새로 발급받아 화면의 새 명령으로 접속하세요. 직접 연결이 제한된 환경에서는 [TURN 설정](client/README.md)을 확인하세요.
+
 [화면별 사용법](docs/ui.md) · [모델·Gmail 설정](docs/services.md) · [하드웨어와 촬영 범위](docs/hardware.md) · [검증 범위](docs/verification.md)
 
 ## 라즈베리파이에 설치
@@ -78,6 +92,7 @@ sh deploy/install.sh
 - 설치 스크립트는 MIT로 표시된 [LibreYOLO YOLO9 Tiny](https://huggingface.co/LibreYOLO/libreyolo-web)를 고정된 버전에서 내려받고 SHA-256을 확인합니다. OpenCV DNN이 Pi에서 실행합니다. 가중치는 저장소에 포함하지 않습니다.
 - 설치 중 [Kitten TTS 2 Mini](https://huggingface.co/KittenML/kitten-tts-2-mini)와 세 언어의 음색·사전을 내려받고 무결성과 실제 합성을 확인합니다. 기존 설치도 소스 갱신 후 위의 두 설치 스크립트를 실행하세요. [모델 사용 조건](docs/licenses.md#기기-내-음성-합성)과 [음성 검사](docs/services.md#ai-목소리-설정)를 확인하세요. 모의 음성에서 `TELE_LOCAL_AUDIO_TEST=1`이면 소리 없이 기기 합성을 실행합니다.
 - `~/.config/autostart/tele-helper.desktop`이 그래픽 세션 로그인 후 사용자 서비스 `tele-helper.service`를 시작합니다. 독립적으로 `enable`할 필요가 없습니다. `systemctl --user status tele-helper`로 확인합니다. 디스플레이 기본 방향은 [하드웨어 안내](docs/hardware.md)에 맞춥니다.
+- [와이파이 설정](docs/hardware.md#와이파이-설치-점검)에는 NetworkManager와 `python3-gi`가 필요합니다. 데스크톱에 로그인한 계정에 주변 와이파이를 찾고 연결을 바꿀 권한이 있어야 합니다. 운영체제에 저장된 연결을 쓸 때는 앱이 비밀번호를 읽어 오지 않습니다. 직접 입력한 비밀번호로 연결에 성공하면 앱이 비밀번호를 암호화해 `~/tele/state/`에 저장하고 키는 `~/.config/tele-helper/`에 따로 둡니다. 두 폴더와 기기 계정을 보호하고, 비밀번호를 `.env`나 지원 이력에 적지 마세요.
 - 터치 화면에서 시스템을 종료하려면 `sudo sh deploy/poweroff.sh`를 실행합니다. 현재 사용자의 `/usr/bin/systemctl poweroff` 한 명령만 암호 입력 없이 실행하도록 설정합니다. 권한은 `/etc/sudoers.d/tele-helper-poweroff`에 있습니다.
 - 설치 예제는 모의 카메라·음성, 오프라인 AI 응답으로 시작합니다. 실제 서비스는 `~/tele/.env`에 `OPENAI_API_KEY`, `TELE_SITE`, `TELE_DEVICE_TOKEN`을 설정하고 `TELE_OFFLINE=0`으로 전환합니다. 실제 장치를 연결한 후 `TELE_MOCK_CAMERA=0`, `TELE_MOCK_AUDIO=0`을 각각 적용합니다. 변경한 뒤 `systemctl --user restart tele-helper`를 실행합니다.
 - [Gmail 연결](docs/services.md)을 마쳐야 예약 메일을 보낼 수 있습니다. 모의 음성이나 오프라인 상태에서는 발송을 차단합니다. 발송 성공 후에도 상대의 회신이 필요합니다.

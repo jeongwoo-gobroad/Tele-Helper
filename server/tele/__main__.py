@@ -11,6 +11,9 @@ from PyQt6.QtWidgets import QApplication
 from .controller import Controller
 from .display import IdleDimmer
 from .ui import Window
+from .wifi import Wifi
+from .wifi_monitor import WifiMonitor
+from .wifi_saved import SavedWifi, WifiStore
 
 
 def prepare_audio_locale():
@@ -28,7 +31,8 @@ def main():
     app.setFont(QFont("Noto Sans CJK KR"))
     store = root / "state" / "sessions.sqlite3"
     backend = Controller(store)
-    window = Window(backend)
+    wifi = SavedWifi(Wifi(), WifiStore(store.parent, Path.home() / ".config" / "tele-helper"))
+    window = Window(backend, wifi=WifiMonitor(wifi, app))
     IdleDimmer(app, backend)
     signal.signal(signal.SIGTERM, lambda *_: app.quit())
     if os.environ.get("TELE_WINDOWED") == "1":

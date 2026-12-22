@@ -17,6 +17,7 @@ gmail.json
 turn-credentials*.json
 *.pem
 *.key
+wifi.enc
 *.sqlite*
 *.onnx
 server/models/

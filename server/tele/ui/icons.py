@@ -28,6 +28,15 @@ ART = {
     "record": '<rect x="9" y="2" width="6" height="13" rx="3"/>'
               '<path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/>',
     "voice": '<path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>',
+    "wifi": '<path d="M2 8q10-9 20 0M5.3 12q6.7-6 13.4 0M8.5 16q3.5-3 7 0"/>'
+            '<circle cx="12" cy="20" r="1" fill="currentColor"/>',
+    "wifi-mid": '<path d="M5.3 12q6.7-6 13.4 0M8.5 16q3.5-3 7 0"/>'
+                '<circle cx="12" cy="20" r="1" fill="currentColor"/>',
+    "wifi-low": '<path d="M8.5 16q3.5-3 7 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/>',
+    "wifi-off": '<path d="m3 3 18 18M2 8q1.3-1.2 3-2M9 4q7-1.5 13 4M5.3 12q2-2 4-2.4M15 10l3.7 2M8.5 16q3.5-3 7 0"/>'
+                '<circle cx="12" cy="20" r="1" fill="currentColor"/>',
+    "refresh": '<path d="M21 4v6h-6M3 20v-6h6M4 8a9 9 0 0 1 16.5 1M20 16a9 9 0 0 1-16.5-1"/>',
+    "lock": '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
     "qr": '<path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM14 14h3v3h4M14 21h3m4-7v-1m0 8v-1"/>',
     "expand": '<path d="m5 9 7 7 7-7"/>',
     "collapse": '<path d="m5 15 7-7 7 7"/>',

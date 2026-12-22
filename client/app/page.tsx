@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { turnConfig } from "./turn";
+import { watchConnection } from "./connection";
 import { boxAt, fallback, readGeometry, rowCount } from "./grid";
 import { Maintenance } from "./maintenance";
 import {
@@ -215,6 +216,8 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
   const [maintenance, setMaintenance] = useState(false);
   const dismissMaintenance = useCallback(() => setMaintenance(false), []);
   const [phase, setPhase] = useState<"idle" | "calling" | "live">("idle");
+  const [recovering, setRecovering] = useState(false);
+  const stopWatching = useRef<(() => void) | null>(null);
   const [hint, say] = useState("부모님 기기에서 화면 공유를 먼저 시작해 주세요.");
   const [mic, mute] = useState(false),
     [voice, hear] = useState(false),
@@ -252,10 +255,14 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
     }
   }
   const live = phase === "live",
-    calling = phase === "calling";
+    calling = phase === "calling",
+    guiding = live && !recovering;
   function close(message = "연결을 종료했습니다.") {
     const pc = peer.current;
     peer.current = null;
+    stopWatching.current?.();
+    stopWatching.current = null;
+    setRecovering(false);
     if (invitation.current) void call("cancel", { id: invitation.current }, token).catch(() => {});
     invitation.current = "";
     channel.current?.close();
@@ -319,10 +326,9 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
       if (geometry === null) draw(null);
       if (geometry !== undefined) setArea(geometry);
     };
-    pc.onconnectionstatechange = () => {
-      if (active() && ["closed", "failed", "disconnected"].includes(pc.connectionState))
-        close("연결이 끊겼습니다. 네트워크를 확인해 주세요.");
-    };
+    stopWatching.current = watchConnection(pc, setRecovering, () => {
+      if (active()) close("연결이 끊겼습니다. 인터넷을 확인하고 부모님 기기에서 공유를 다시 시작해 주세요.");
+    });
     pc.ontrack = (e) => {
       const player = e.track.kind === "video" ? video.current : audio.current;
       if (!active() || !player) return;
@@ -391,12 +397,13 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
     }
   }
   function send(payload: object) {
-    if (channel.current?.readyState !== "open") return false;
+    if (!guiding || peer.current?.connectionState !== "connected" || channel.current?.readyState !== "open")
+      return false;
     channel.current.send(JSON.stringify(payload));
     return true;
   }
   function point(e: PointerEvent<HTMLDivElement>) {
-    if (!live) return;
+    if (!guiding) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width,
       y = (e.clientY - rect.top) / rect.height;
@@ -405,8 +412,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
     const box = boxAt(area, columns, x, y);
     if (!box) return;
     const m: Mark = tool === "point" ? { type: "point", x, y } : { type: "box", ...box };
-    draw(m);
-    send(m);
+    if (send(m)) draw(m);
   }
   return (
     <div className="desk">
@@ -443,12 +449,12 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
               <Video />
               휴대전화 화면
             </span>
-            <b className={live ? "live" : ""}>
-              {live ? (relay ? "중계 연결됨" : "직접 연결됨") : calling ? "연결 중" : "대기 중"}
+            <b className={guiding ? "live" : ""}>
+              {recovering ? "연결 확인 중" : live ? (relay ? "중계 연결됨" : "직접 연결됨") : calling ? "연결 중" : "대기 중"}
             </b>
           </div>
           <div className="viewport">
-            <div className="feed" onPointerDown={point} style={{ display: live ? "block" : "none" }}>
+            <div className="feed" onPointerDown={point} style={{ display: guiding ? "block" : "none" }}>
               <video ref={video} muted autoPlay playsInline />
               {tool === "box" && area && (
                 <div
@@ -474,11 +480,11 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
                 />
               )}
             </div>
-            {!live && (
+            {!guiding && (
               <div className="empty">
                 <Scan size={72} />
-                <h2>{calling ? "연결을 기다리고 있어요" : "화면을 함께 볼까요?"}</h2>
-                <p>{hint}</p>
+                <h2>{recovering ? "연결이 잠시 끊겼어요" : calling ? "연결을 기다리고 있어요" : "화면을 함께 볼까요?"}</h2>
+                <p>{recovering ? "10초 동안 기다릴게요. 다시 연결되면 화면을 보여 드려요." : hint}</p>
               </div>
             )}
           </div>
@@ -492,7 +498,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
               소리 켜기
             </button>
           )}
-          {live && <p>{area ? hint : "휴대전화가 보이면 표시할 수 있습니다."}</p>}
+          {guiding && <p>{area ? hint : "휴대전화가 보이면 표시할 수 있습니다."}</p>}
         </section>
         <aside>
           <section>
@@ -590,11 +596,10 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
               </div>
             )}
             <button
-              disabled={!mark}
+              disabled={!guiding || !mark}
               className="clear"
               onClick={() => {
-                draw(null);
-                send({ type: "clear" });
+                if (send({ type: "clear" })) draw(null);
               }}
             >
               <X />
@@ -616,7 +621,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
             <div className="row foot">
               <span>{note.length} / 140</span>
               <button
-                disabled={!live || !note.trim()}
+                disabled={!guiding || !note.trim()}
                 onClick={() => {
                   confirm(false);
                   if (send({ type: "note", text: note.trim() }))

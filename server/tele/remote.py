@@ -251,6 +251,8 @@ class Remote:
             timeout=(4, 8),
             allow_redirects=False,
         )
+        if action == "claim" and result.status_code in (502, 503, 504):
+            raise requests.ConnectionError("Rendezvous temporarily unavailable")
         if result.status_code != 200:
             raise ServiceError("연결을 확인할 수 없어요. 잠시 뒤 다시 시도해 주세요.")
         return result.json()
@@ -342,22 +344,39 @@ class Remote:
             self.camera.close()
             await log.finish()
 
+    def wait_offer(self):
+        waiting = f"{with_particle(self.helper_name, '이/가')} 연결할 때까지 기다려 주세요."
+        self.notice(waiting)
+        deadline = time.monotonic() + 300
+        retry = 0
+        while not self.stopped.is_set() and time.monotonic() < deadline:
+            try:
+                result = self.request("claim")
+            except requests.exceptions.SSLError:
+                raise
+            except (requests.ConnectionError, requests.Timeout):
+                # 와이파이가 바뀌어도 처음 동의한 5분 안에서만 새 요청을 기다려요.
+                if not retry:
+                    self.notice("인터넷 연결을 기다리고 있어요. 그만하려면 홈을 눌러 주세요.")
+                retry = min(8, 2 * (retry or 1))
+            else:
+                if self.stopped.is_set() or time.monotonic() >= deadline:
+                    break
+                if result.get("sdp"):
+                    return result
+                if retry:
+                    self.notice(waiting)
+                    retry = 0
+            self.stopped.wait(min(retry or 2, max(0, deadline - time.monotonic())))
+        if not self.stopped.is_set():
+            self.notice("기다리는 시간이 지났어요. 다시 시작해 주세요.")
+
     def run(self):
         try:
-            self.notice(f"{with_particle(self.helper_name, '이/가')} 연결할 때까지 기다려 주세요.")
-            deadline = time.monotonic() + 300
-            while not self.stopped.is_set() and time.monotonic() < deadline:
-                result = self.request("claim")
-                if self.stopped.is_set():
-                    return
-                if result.get("sdp"):
-                    self.notice(f"{with_particle(self.helper_name, '과/와')} 연결하고 있어요.")
-                    asyncio.run(self.call(result))
-                    break
-                self.stopped.wait(2)
-            else:
-                if not self.stopped.is_set():
-                    self.notice("기다리는 시간이 지났어요. 다시 시작해 주세요.")
+            offer = self.wait_offer()
+            if offer and not self.stopped.is_set():
+                self.notice(f"{with_particle(self.helper_name, '과/와')} 연결하고 있어요.")
+                asyncio.run(self.call(offer))
         except ServiceError as error:
             self.notice(str(error))
         except Exception:

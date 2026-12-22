@@ -4,18 +4,36 @@ import argparse
 import os
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PyQt6.QtCore import QObject, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QFont, QImage
-from PyQt6.QtTest import QTest
+from PyQt6.QtTest import QSignalSpy, QTest
 from PyQt6.QtWidgets import QAbstractButton, QApplication
 
 from tele.store import DEFAULTS
 from tele.ui import Window
 from tele.vision import annotated, cell_mark, grid_shape, mock_camera, phone_view
+from tele.wifi import Network, Status, Wifi
+from tele.wifi_monitor import WifiMonitor
+from tele.wifi_saved import Preference, SavedWifi, WifiStore
+
+
+def demo_wifi(parent):
+    # 실제 공유기와 저장 파일을 읽지 않고 화면에 쓰일 예시만 넘겨요.
+    radio = Mock(spec=Wifi)
+    radio.status.return_value = Status("connected", "우리 집", 86)
+    radio.scan.return_value = [
+        Network("우리 집", 86, "wpa2", active=True, saved=True),
+        Network("우리 집 5G", 79, "wpa3"),
+        Network("가족 휴대폰", 54, "wpa2", saved=True),
+        Network("손님용", 30, "open"),
+    ]
+    store = Mock(spec=WifiStore)
+    store.load.return_value = Preference("우리 집", "wpa2")
+    return WifiMonitor(SavedWifi(radio, store), parent)
 
 
 class Demo(QObject):
@@ -38,7 +56,14 @@ def render(folder, clock):
     app = QApplication([])
     app.setFont(QFont("Noto Sans CJK KR"))
     demo = Demo()
-    window = Window(demo, QSize(720, 1280))
+    wifi = demo_wifi(demo)
+
+    def wait_wifi():
+        if wifi.busy and not QSignalSpy(wifi.finished).wait(3000):
+            raise TimeoutError("Wi-Fi preview")
+
+    wait_wifi()
+    window = Window(demo, QSize(720, 1280), wifi=wifi)
     window.show()
     app.processEvents()
 
@@ -114,7 +139,15 @@ def render(folder, clock):
     clock.return_value = datetime(2026, 12, 22, 20, 8)
     demo.changed.emit("settings", {"theme": "auto"})
     tap("settings")
-    save("settings")
+    save("settings", home=False)
+    tap("wifi")
+    wait_wifi()
+    save("wifi", home=False)
+    tap("wifi-network-0")
+    for _ in range(8):
+        tap(f"wifi-key-{ord('x')}")
+    assert not window.wifi_pane.keyboard.field.visible_text
+    save("wifi-keyboard")
     tap("settings", "ai-voice")
     save("voice")
     tap("shutdown")

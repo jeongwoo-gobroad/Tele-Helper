@@ -42,6 +42,22 @@ def request(site, token, action, **body):
     return response.json()
 
 
+def stream_ready(peer):
+    ready = asyncio.get_running_loop().create_future()
+
+    @peer.on("connectionstatechange")
+    def changed():
+        # 주소가 바뀌어 ICE가 실패하면 채널 종료 알림이 늦어져도 이전 소켓을 놓아줘요.
+        if peer.connectionState not in ("failed", "closed") or ready.cancelled():
+            return
+        if not ready.done():
+            ready.set_result(None)
+        elif (stream := ready.result()) is not None:
+            stream.ended.set()
+
+    return ready
+
+
 class Stream:
     def __init__(self, channel):
         self.channel = channel

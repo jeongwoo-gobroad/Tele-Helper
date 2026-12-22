@@ -121,6 +121,14 @@ $PublicKey = (Get-Content -LiteralPath "$OwnerDir/pi-host.pub" -Raw).Trim()
 
 **중계 연결**에서는 PC가 `--turn`으로 신뢰하는 제공사의 임시 TURN 설정 파일을 읽습니다. 기본 위치는 Windows의 `$HOME\Downloads\turn-credentials.json` 또는 macOS의 `~/Downloads/turn-credentials.json`입니다. 경로가 다르면 `--turn "파일경로"`로 지정합니다. [통화의 TURN 설정](../README.md#직접-연결이-어려울-때)과 같은 `urls`, `username`, `credential` 형식의 JSON 파일을 사용하며 최대 16 KiB입니다. 통화 화면에서 선택한 파일과는 별개입니다. 소유자 PC는 중계 후보만 제시하고 기기 응답에서 공용 UDP 후보를 선별합니다. 기기에서 외부 UDP 통신이 막히면 중계 연결도 실패할 수 있습니다.
 
+### 네트워크가 바뀌면
+
+PC와 기기는 연결할 때마다 새 주소를 수집합니다. 와이파이를 옮기거나 내부·공인 IP가 달라져도 기기 키와 소유자 키는 그대로 유지하세요. 호스트 키 경고가 뜨면 연결을 중단하고 직접 대조하세요.
+
+연결이 잠시 불안정해도 같은 경로가 살아 있으면 기존 SSH를 계속 쓸 수 있습니다. 기존 경로가 실패하면 관리 도구가 이전 소켓을 닫고 기기는 새 요청 대기로 돌아갑니다. 터미널이 종료됐다면 헬퍼에서 새 번호와 비밀번호를 발급받아 접속하세요. 이전 명령이나 파일 전송이 얼마나 진행됐는지 확인한 뒤 필요한 작업만 이어가세요. 프로그램이 SSH 명령을 자동으로 다시 실행하지 않습니다.
+
+기존 PC 도구를 업데이트할 때는 저장소 최상위에서 `uv tool install --force . --python 3.12`를 실행합니다. 기존 등록 키는 유지하며 `--init`은 다시 실행하지 않습니다.
+
 ### 별도 SSH 프로그램 하나를 사용할 때
 
 웹에서 복사한 첫 명령에 `--listen`을 붙입니다. 터널 비밀번호를 입력하고 **SSH 연결 준비 완료**가 나오면 첫 터미널은 그대로 둡니다. 다른 터미널에서 `PORT`와 `PI_USER`를 화면의 포트와 기기 계정으로 바꿔 실행합니다.
@@ -134,7 +142,7 @@ ssh -F none -o HostKeyAlias=tele-helper -o StrictHostKeyChecking=yes -o UserKnow
 ## 만료, 중지 및 등록 해제
 
 - 웹에서 발급한 번호와 비밀번호로 최대 3분 안에 한 번 연결 요청을 보낼 수 있습니다. 로그인 세션 만료가 더 빠르면 그때 종료됩니다. 발급 창을 닫으면 브라우저가 취소를 요청합니다. 로그아웃하면 그 세션에 남은 발급 정보와 대기 중인 요청 및 응답이 무효화됩니다. 이미 성립한 SSH는 터미널에서 종료하세요.
-- 컴퓨터의 연결 협상 제한은 75초입니다. 기기는 보통 8초마다 새 요청을 확인하며 오류 시 최대 60초 간격으로 재시도합니다. 기기가 제안을 받은 뒤 채널과 SSH 소켓을 여는 제한은 42초입니다. 양쪽 시계가 정확해야 합니다. 실패했다면 서비스 상태와 시간을 확인하고 새로 발급하세요.
+- 컴퓨터의 연결 협상 제한은 75초입니다. 기기는 보통 8초마다 새 요청을 확인합니다. 오류가 나면 4초, 8초, 이후 최대 16초씩 기다리고 새 요청을 확인합니다. 요청을 전송한 뒤 60초 이내에 기기가 받아야 합니다. 기기가 제안을 받은 뒤 채널과 SSH 소켓을 여는 제한은 42초입니다. 양쪽 시계가 정확해야 합니다. 실패했다면 서비스 상태와 시간을 확인하고 새로 발급하세요.
 - 한 번에 한 연결만 처리합니다. 기기는 자체 `127.0.0.1:22`로만 연결하며 전송 시간은 최대 1시간입니다. 프로그램 종료, 네트워크 단절, 전송 버퍼 한도 초과 시 더 일찍 끝날 수 있습니다. 긴 작업에는 시간 제한을 고려하세요.
 - 일시 중지는 기기에서 `systemctl --user stop tele-maintenance.service`를 실행합니다. 다시 켤 때는 `systemctl --user start tele-maintenance.service`를 실행하세요.
 
@@ -152,5 +160,7 @@ rm -f -- "$HOME/tele/state/maintenance.pub" "$HOME/tele/state/setup-owner.pub"
 From the repository root run `uv tool install . --python 3.12`, then `tele-ssh --init` once on the owner computer. Keep `~/.tele-helper/owner.pem` private. Verify both key fingerprints over an existing trusted route. Install only the owner public key as `~/tele/state/maintenance.pub` on the Pi. Pin the Pi SSH host key under the alias `tele-helper` in the computer’s `~/.tele-helper/known_hosts`. Install and explicitly enable the user service as shown above. This enables unattended owner access independently of screen sharing.
 
 Sign in to the [helper site](https://tele-helper.xoild.chatgpt.site/), open **SSH 연결**, choose direct or TURN and issue a ticket. Keep the dialog open. Check that the value after `--user` is the Pi account. Replace the suggested login ID or `PI_USER` as needed. Run the command locally and enter the one-time password at the prompt. Without `--user`, the tool asks for the account locally unless you use `--listen`. The existing OpenSSH server still authenticates the OS account. Use `--listen` only for a separate pinned SSH client. End an active session with `exit`. To revoke access, disable the user service and remove the Pi's registered owner public key.
+
+Both peers gather fresh network candidates at setup. If the path fails, the old stream closes and the Pi checks for new offers. Checks normally run every 8 seconds, with 4, 8 and then 16 seconds between attempts after errors. Issue a fresh ticket after disconnection and verify the status of any interrupted commands before proceeding. A changed IP address does not require re-registering either key.
 
 [헬퍼 웹](../README.md) · [프로젝트 안내](../../README.ko.md) · [연결 도구 소스](tele_ssh/__init__.py) · [기기 서비스 소스](../../server/tele/maintenance.py)

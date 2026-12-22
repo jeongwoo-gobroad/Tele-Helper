@@ -11,6 +11,7 @@ from ..helper import with_particle
 from ..solar import DAEGU, coordinates, daylight
 from ..store import DEFAULTS, LIMITS, LOCAL_VOICES, VOICES
 from .icons import flag
+from .wifi import WifiBadge, WifiPane
 from .widgets import (
     BLUE, CENTER, INK, LEFT, RED, SUBTLE, TEAL,
     Bubble, Feed, ReplyOption, SourceCard, Style, Tile, add_chart, add_sources, article, column,
@@ -49,9 +50,10 @@ def korean_time():
 
 
 class Window(QWidget):
-    def __init__(self, backend, size=None):
+    def __init__(self, backend, size=None, *, wifi=None):
         super().__init__()
         self.backend = backend
+        self.wifi = wifi
         self.helper_name = getattr(backend, "helper_name", "가족")
         self.menu = menu_for(self.helper_name)
         self.prefs = {**DEFAULTS, **backend.preferences}
@@ -89,7 +91,7 @@ class Window(QWidget):
         self.date.setText(korean_date(now))
         if self.mode == "home":
             self.time.setText(now.strftime("%H:%M"))
-        elif self.mode == "settings" and self.step != "ai_voice":
+        elif self.mode == "settings" and not self.step:
             self.sun_times.setText(self._sun_caption())
 
     def _apply_theme(self, now):
@@ -139,8 +141,10 @@ class Window(QWidget):
                 badge = t.label("장치 모의 입력", 21, TEAL, True, wrap=False)
                 header.addWidget(badge)
                 available -= badge.sizeHint().width() + p(16)
-            if self.mode in ("remote", "reserve"):
-                heading.setFont(t.font(39, True, title, available))
+            signal = WifiBadge(t, self.wifi, self.mode == "settings")
+            header.addWidget(signal)
+            available -= signal.sizeHint().width() + p(16)
+            heading.setFont(t.font(39, True, title, available))
             self.body.addLayout(header)
         if subtitle:
             self.body.addWidget(t.label(subtitle, 24, SUBTLE))
@@ -150,12 +154,13 @@ class Window(QWidget):
         self.mode = "home"
         self._shell()
         t, p = self.theme, self.p
-        bar = row(gap=p(12))
+        bar = row(gap=p(8))
         bar.addWidget(t.glyph("brand", 44))
-        bar.addWidget(t.label("Tele Helper", 28, BLUE, True, wrap=False))
+        bar.addWidget(t.label("Tele Helper", 26, BLUE, True, wrap=False))
         bar.addStretch(1)
         if getattr(self.backend, "mock", False):
-            bar.addWidget(t.label("장치 모의 입력", 23, TEAL, True, wrap=False))
+            bar.addWidget(t.label("장치 모의 입력", 20, TEAL, True, wrap=False))
+        bar.addWidget(WifiBadge(t, self.wifi, True))
         self.time = t.label("", 28, SUBTLE, True, CENTER, False)
         bar.addWidget(self.time)
         self._tick()
@@ -183,6 +188,7 @@ class Window(QWidget):
         self.busy = False
         self.recording = False
         self.step = ""
+        self.wifi_pane = None
         self.transcript = ""
         self.preview = None
         self.status = None
@@ -203,6 +209,8 @@ class Window(QWidget):
     def _back(self):
         if self.source_card:
             self._close_source()
+        elif self.step == "wifi":
+            self.wifi_pane.back()
         elif self.step == "ai_voice":
             self._enter("settings")
         elif self.step == "detail":
@@ -796,10 +804,19 @@ class Window(QWidget):
         self._show_values()
         self.body.addStretch()
         actions = row(gap=p(14))
+        actions.addWidget(t.button("와이파이", self._wifi_settings, tone="soft",
+                                   name="wifi", image="wifi", width=214, size=26), 10)
         actions.addWidget(t.button("AI 목소리 설정", self._voice_settings, tone="soft",
-                                   name="ai-voice", image="voice", width=390), 3)
-        actions.addWidget(t.button("완료", self._home, tone="primary", name="done"), 2)
+                                   name="ai-voice", image="voice", width=266, size=26), 13)
+        actions.addWidget(t.button("완료", self._home, tone="primary", name="done"), 7)
         self.body.addLayout(actions)
+
+    def _wifi_settings(self):
+        self.step = "wifi"
+        self._shell("와이파이")
+        self.status = None
+        self.wifi_pane = WifiPane(self.theme, self.wifi, lambda: self._enter("settings"))
+        self.body.addWidget(self.wifi_pane, 1)
 
     def _setting_row(self, key, label, group=None, hint=""):
         t, p = self.theme, self.p
@@ -1043,6 +1060,8 @@ class Window(QWidget):
             self.theme.font_percent = self.prefs["font"]
             self._apply_theme(korean_time())
             if self.mode == "settings":
+                if self.step == "wifi":
+                    return
                 if self.step == "ai_voice":
                     if changed & {"tts_engine", "ai_voice", "font"}:
                         self._voice_settings()

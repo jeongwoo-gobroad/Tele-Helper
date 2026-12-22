@@ -17,7 +17,7 @@ from aiortc import (
 )
 from cryptography.hazmat.primitives import serialization as keys
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from tele_ssh_link import LABEL, Stream, check_sdp, proof, request
+from tele_ssh_link import LABEL, Stream, check_sdp, proof, request, stream_ready
 
 HOME = Path.home() / ".tele-helper"
 SITE = "https://tele-helper.xoild.chatgpt.site"
@@ -75,8 +75,18 @@ def public_answer(sdp):
 async def pair(pc, ticket, password, turn, site, owner):
     channel = pc.createDataChannel(LABEL)
     stream = Stream(channel)
-    ready = asyncio.Event()
-    channel.on("open", ready.set)
+    ready = stream_ready(pc)
+
+    def opened():
+        if not ready.done():
+            ready.set_result(stream)
+
+    def closed():
+        if not ready.done():
+            ready.set_result(None)
+
+    channel.on("open", opened)
+    channel.on("close", closed)
     await pc.setLocalDescription(await pc.createOffer())
     sdp = pc.localDescription.sdp
     if turn:
@@ -96,7 +106,8 @@ async def pair(pc, ticket, password, turn, site, owner):
             if turn:
                 answer = public_answer(answer)
             await pc.setRemoteDescription(RTCSessionDescription(sdp=answer, type="answer"))
-            await ready.wait()
+            if await ready is None or stream.ended.is_set():
+                raise ConnectionError("WebRTC connection closed")
             return stream
 
 

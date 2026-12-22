@@ -11,10 +11,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import load_ssh_public_key
 from dotenv import dotenv_values
 
-from .ssh_link import LABEL, Stream, proof, request
+from .ssh_link import LABEL, Stream, proof, request, stream_ready
 
 ROOT = Path(__file__).resolve().parents[1]
 LOG = logging.getLogger("tele.maintenance")
+# 새 요청의 유효 시간은 60초라서, 망이 돌아온 뒤에도 1분씩 쉬면 놓쳐요.
+POLL_INTERVALS = (8, 4, 8, 16)
 
 
 def authorize(offer, public_key, used, now):
@@ -32,7 +34,7 @@ async def serve(offer, api):
     pc = RTCPeerConnection(
         RTCConfiguration(iceServers=[RTCIceServer("stun:stun.l.google.com:19302")])
     )
-    channel_ready = asyncio.get_running_loop().create_future()
+    channel_ready = stream_ready(pc)
 
     @pc.on("datachannel")
     def opened(channel):
@@ -48,7 +50,7 @@ async def serve(offer, api):
             await pc.setLocalDescription(await pc.createAnswer())
             await api("ssh-answer", id=offer["id"], sdp=pc.localDescription.sdp)
             stream = await channel_ready
-            if stream.ended.is_set():
+            if stream is None or stream.ended.is_set():
                 return
             # 대상은 이 기기의 기존 OpenSSH 하나로 고정합니다. 로그인도 OpenSSH가 처리해요.
             reader, writer = await asyncio.open_connection("127.0.0.1", 22)
@@ -81,10 +83,10 @@ async def main():
                 await serve(offer, api)
             errors = 0
         except Exception as exc:
-            errors = min(errors + 1, 5)
+            errors = min(errors + 1, len(POLL_INTERVALS) - 1)
             if errors == 1:
                 LOG.warning("Owner maintenance unavailable (%s)", type(exc).__name__)
-        await asyncio.sleep(min(60, 8 * 2**errors))
+        await asyncio.sleep(POLL_INTERVALS[errors])
 
 
 if __name__ == "__main__":

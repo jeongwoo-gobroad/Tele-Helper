@@ -5,7 +5,7 @@ if (english) {
   document.documentElement.lang = 'en';
   document.title = 'Tele-Helper 1.2.0 · Remote phone support for families';
   document.querySelector('meta[name="description"]').content =
-    'Explore Tele-Helper 1.2.0. Get phone help from family or AI, hear answers in three languages on the device and practise English or Japanese with feedback in Korean.';
+    'Get phone help from family or AI. Explore Wi-Fi setup, automatic reconnection, family calls and on-device speech in three languages with Tele-Helper.';
   document.querySelector('meta[property="og:title"]').content = document.title;
   document.querySelector('meta[property="og:description"]').content = document.querySelector('meta[name="description"]').content;
   for (const item of document.querySelectorAll('[data-en]')) item.textContent = item.dataset.en;
@@ -155,7 +155,32 @@ const screens = [
       label('기본으로 5분 동안 쓰지 않으면 화면이 어두워져요. 처음 누르면 밝기만 돌아와요. 대기 시간은 1~120분으로 바꾸거나 0분으로 끌 수 있어요.', 'The display dims after five idle minutes by default. The first tap restores the brightness. Set the delay to 1–120 minutes or choose 0 to turn dimming off.'),
       label('AI 지원에서 ‘잘 안돼요’로 몇 번 연속 답하면 ‘깊은 사고’를 제안할지 정해요. 기본은 2회예요. 1~10회로 바꾸거나 0회로 제안만 끌 수 있어요.', 'Choose how many times in a row you answer “It didn’t work” before phone help offers Deep thinking. Choose 1–10 replies (default 2), or 0 to turn off suggestions.')
     ],
-    related: 'voice', action: label('AI 목소리 설정 열기', 'Explore voice settings')
+    related: 'voice', action: label('AI 목소리 설정 열기', 'Explore voice settings'),
+    examples: [
+      { id: 'settings', caption: label('기본 설정', 'General') },
+      {
+        id: 'wifi', caption: label('와이파이', 'Wi-Fi'),
+        title: label('우리 집 와이파이 찾기', 'Find your home Wi-Fi'),
+        alt: label('연결된 와이파이와 앱 시작 시 연결할 곳, 주변 와이파이의 신호 세기를 보여 주는 예시', 'Sample current and preferred Wi-Fi networks and nearby signal strengths in the Korean app'),
+        steps: [
+          label('화면 위쪽 그림으로 와이파이 신호를 확인해요. ‘약함’이면 공유기 가까이로 옮겨 보세요.', 'The icon at the top shows the Wi-Fi signal. If it says ‘약함’ (weak), move closer to the router.'),
+          label('설정에서 ‘와이파이’를 열고 공유기에 적힌 이름을 골라요. 목록에 없으면 ‘다시 찾기’를 눌러요.', 'Open Wi-Fi in Settings and choose the name on your router. Tap ‘다시 찾기’ to scan again.'),
+          label('앱은 마지막에 연결한 비밀번호 있는 와이파이 한 곳을 기억해요. ‘자동 연결 해제’를 누르면 앱에 저장한 정보만 지워져요.', 'The app remembers the last password-protected network you joined. Tap ‘자동 연결 해제’ to remove the app’s saved details. The system can still remember the network.')
+        ],
+        related: 'wifi-keyboard', action: label('비밀번호 자판 보기', 'See the password keyboard')
+      },
+      {
+        id: 'wifi-keyboard', caption: label('비밀번호', 'Password'),
+        title: label('화면 자판으로 입력하기', 'Type on the touch screen'),
+        alt: label('와이파이 비밀번호 여덟 글자를 점으로 가린 화면 자판 예시', 'On-screen Wi-Fi keyboard with eight sample characters hidden behind dots'),
+        steps: [
+          label('공유기에 적힌 비밀번호를 입력해요. 큰 영어 글자는 ‘대문자’, 특수문자는 ‘기호’를 눌러 찾아요.', 'Enter the password on the router label. Tap ‘대문자’ for capital letters or ‘기호’ for symbols.'),
+          label('주변에 보는 사람이 없을 때 ‘보기’를 누르면 입력한 글자가 잠시 보여요. 틀린 글자는 ‘한 자 지우기’로 지워요.', 'When you have privacy, tap ‘보기’ to check the letters briefly. Tap ‘한 자 지우기’ to delete the last character.'),
+          label('이름을 확인하고 ‘연결하기’를 눌러요. 다음에 앱을 열 때 기억한 와이파이가 보이면 자동으로 연결을 시도해요.', 'Check the name and tap ‘연결하기’ to join. Next time you open the app, it tries to join the remembered network if it is nearby.')
+        ],
+        related: 'settings', action: label('설정으로 돌아가기', 'Return to Settings')
+      }
+    ]
   },
   {
     id: 'voice', icon: 'sound', name: label('AI 목소리 설정', 'AI voice'),
@@ -285,7 +310,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.2.0';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.2.0-wifi';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);
@@ -324,7 +349,8 @@ tour.addEventListener('keydown', event => {
   const group = event.target.closest('.example-picker');
   if (group) {
     const buttons = Array.from(group.querySelectorAll('button'));
-    const step = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2}[event.key];
+    const columns = group.id === 'settings-picker' ? 3 : 2;
+    const step = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns}[event.key];
     if (!step || Math.abs(step) >= buttons.length) return;
     event.preventDefault();
     const selected = buttons[(buttons.indexOf(event.target) + step + buttons.length) % buttons.length];
