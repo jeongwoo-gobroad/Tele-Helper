@@ -91,16 +91,16 @@ def render(folder, clock):
     tap("send")
     demo.changed.emit("reply", {"text": "まっすぐです。\n곧장 가시면 돼요."})
     save("learn-study")
-    tap("learn", "conversation", "영어", "하", "식당 주문")
-    demo.changed.emit("reply", {"text": "What would you like to drink?"})
-    say("Water, please.")
+    tap("learn", "conversation", "일본어", "하")
+    demo.changed.emit("reply", {"text": "こんにちは。何を話しましょうか。"})
+    say("公園を散歩しました。")
     tap("send")
-    demo.changed.emit("reply", {"text": "Still or sparkling?"})
+    demo.changed.emit("reply", {"text": "いいですね。公園で何を見ましたか。"})
     save("learn-conversation", home=False)
     tap("review")
     demo.changed.emit("review", {
-        "text": "물을 달라고 분명하게 말씀하셨어요. 조금 더 정중하게 부탁해 볼까요?\n"
-                "Could I have some water, please?\n물 좀 주시겠어요?",
+        "text": "산책한 곳을 잘 말했어요. 언제 갔는지도 덧붙여 보세요.\n"
+                "今朝、公園を散歩しました。\n오늘 아침에 공원을 산책했어요.",
     })
     save("learn-review")
     tap("history")

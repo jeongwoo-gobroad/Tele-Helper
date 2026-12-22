@@ -39,6 +39,31 @@ class LessonServiceTest(unittest.TestCase):
         self.service = Services({})
         self.post = self.enterContext(patch("tele.services.assistant.openai"))
 
+    def test_only_the_nonweb_luna_opening_uses_none(self):
+        for practice in ("conversation", "study"):
+            opening = [dict(role="user", content="연습 시작", practice=practice)]
+            fields = {"text": "What would you like to talk about?"}
+            if practice == "study":
+                fields["meaning"] = "어떤 이야기를 나누실래요?"
+            for web, deep, effort in ((False, False, "none"), (True, False, "low"), (False, True, "high")):
+                self.post.return_value = answer(fields, search()) if web else answer(fields)
+                self.service.ask("learn", opening, practice=practice, web_required=web, deep=deep)
+                request = self.post.call_args.kwargs["json"]
+                self.assertEqual(request["reasoning"]["effort"], effort)
+                self.assertEqual("tools" in request, web)
+                self.assertEqual("검색하지 않습니다" in request["instructions"], not web)
+            self.service.ask("learn", opening + [dict(role="assistant", content=fields["text"]), *QUESTION],
+                             practice=practice)
+            self.assertEqual(self.post.call_args.kwargs["json"]["reasoning"]["effort"], "low")
+        self.service.env["TELE_AI_MODEL"] = "custom-model"
+        self.service.ask("learn", opening)
+        self.assertEqual(self.post.call_args.kwargs["json"]["reasoning"]["effort"], "low")
+
+    def test_airport_study_keeps_documents_out_of_the_lesson(self):
+        self.post.return_value = answer(dict(text="Where is the gate?", meaning="탑승구는 어디예요?"))
+        self.service.ask("learn", QUESTION, situation="공항 수속")
+        self.assertIn("여권과 탑승권 확인은 끝났습니다", self.post.call_args.kwargs["json"]["instructions"])
+
     def test_study_and_conversation_choose_language_and_web_per_turn(self):
         for practice in ("study", "conversation"):
             for web in (True, False):
@@ -55,9 +80,13 @@ class LessonServiceTest(unittest.TestCase):
                     self.assertEqual(request["text"]["format"]["schema"]["required"], list(fields))
                     self.assertIn("일본어", request["instructions"])
                     self.assertIn("음성", request["instructions"])
-                    self.assertIn("식당 주문", request["instructions"])
-                    self.assertIn("일본어로만" if practice == "conversation" else "한국어 존댓말",
-                                  request["instructions"])
+                    self.assertIn("후리가나", request["instructions"])
+                    if practice == "conversation":
+                        self.assertNotIn("식당 주문", request["instructions"])
+                        self.assertIn("일본어로만", request["instructions"])
+                    else:
+                        self.assertIn("식당 주문", request["instructions"])
+                        self.assertIn("한국어 존댓말", request["instructions"])
                     self.assertEqual(request["input"], QUESTION)
                     self.assertEqual(request["reasoning"]["effort"], "high" if web else "low")
                     self.assertEqual(request["model"], "gpt-6.2-sol" if web else "gpt-6-luna")
@@ -67,6 +96,44 @@ class LessonServiceTest(unittest.TestCase):
                         self.assertTrue(request["tools"][0]["external_web_access"])
                     else:
                         self.assertNotIn("tools", request)
+
+    @patch("tele.services.assistant.stream_response")
+    def test_search_requires_an_explicit_boolean_even_with_history_and_deep_thinking(self, stream):
+        history = [
+            {"role": "assistant", "content": "何を話しましょうか。", "sources": [SOURCE]},
+            {"role": "user", "content": "지금 웹에서 쿠팡 생수 최저가를 검색해 주세요."},
+        ]
+
+        def check_payload(body):
+            self.assertFalse({"tools", "tool_choice", "max_tool_calls", "include"} & body.keys())
+            self.assertNotIn(SOURCE["url"], json.dumps(body, ensure_ascii=False))
+
+        for deep in (False, True):
+            for practice in ("study", "conversation"):
+                fields = {"text": "今の値段はわかりません。"}
+                if practice == "study":
+                    fields["meaning"] = "지금 가격은 모르겠어요."
+                stream.return_value = self.post.return_value = answer(fields)
+                for web in ({}, {"web_required": False}, {"web_required": 1}, {"web_required": "true"}):
+                    with self.subTest(deep=deep, practice=practice, web=web):
+                        options = dict(OPTIONS, practice=practice, deep=deep, **web)
+                        self.post.reset_mock()
+                        stream.reset_mock()
+                        reply = self.service.ask("learn", history, **options)
+                        self.post.assert_called_once()
+                        check_payload(self.post.call_args.kwargs["json"])
+                        self.assertEqual(reply["sources"], [])
+                        updates = []
+                        reply = self.service.ask("learn", history, on_text=updates.append, **options)
+                        stream.assert_called_once()
+                        check_payload(stream.call_args.args[1])
+                        self.assertEqual(reply["sources"], [])
+                        self.assertEqual(updates[-1], reply["text"])
+            self.post.return_value = answer(dict(feedback="질문을 잘하셨어요.", phrase="いくらですか。", meaning="얼마예요?"))
+            self.post.reset_mock()
+            self.service.review(history, **OPTIONS, deep=deep)
+            self.post.assert_called_once()
+            check_payload(self.post.call_args.kwargs["json"])
 
     def test_study_requires_a_separate_korean_meaning_and_target_language(self):
         for fields in [
@@ -125,16 +192,30 @@ class LessonServiceTest(unittest.TestCase):
         self.assertEqual(self.post.call_count, 4)
 
     def test_hotel_roleplay_skips_personal_details(self):
-        self.post.return_value = answer("Would you like breakfast?")
-        self.service.ask("learn", QUESTION, situation="호텔 체크인", practice="conversation")
+        self.post.return_value = answer({"text": "Would you like breakfast?", "meaning": "아침 식사를 하시겠어요?"})
+        self.service.ask("learn", QUESTION, situation="호텔 체크인", practice="study")
         self.assertIn("이름과 신분증은 이미 확인", self.post.call_args.kwargs["json"]["instructions"])
+
+    def test_free_talk_does_not_prompt_from_legacy_study_topics(self):
+        self.post.return_value = answer("What would you like to talk about?")
+        opening = [{"role": "user", "content": "영어 실제 회화 · 프리토킹 · 중", "practice": "conversation"}]
+        for topic in ("", "호텔 체크인", "아무거나"):
+            with self.subTest(topic=topic):
+                self.service.ask("learn", opening, level="중", situation=topic, practice="conversation")
+                payload = self.post.call_args.kwargs["json"]
+                self.assertIn("어떤 이야기를 나누고 싶은지", payload["instructions"])
+                self.assertIn("화제가 바뀌면 따라가세요", payload["instructions"])
+                self.assertNotRegex(payload["instructions"], "호텔|신분증|아무거나|후리가나")
+                self.assertEqual(payload["input"], [{"role": "user", "content": opening[0]["content"]}])
 
     def test_offline_conversation_and_review(self):
         self.service.env["TELE_OFFLINE"] = "1"
-        for language in ("영어", "일본어"):
-            data = self.service.ask("learn", QUESTION, practice="conversation", language=language)
-            self.assertNotRegex(data["text"], "[가-힣]")
-            self.assertEqual(data["sources"], [])
+        for language, prompt in (("영어", "What would you like to talk about?"), ("일본어", "何を話しましょうか。")):
+            for situation in ("", "식당 주문"):
+                data = self.service.ask("learn", QUESTION, practice="conversation", language=language,
+                                        situation=situation)
+                self.assertEqual(data["text"], prompt)
+                self.assertEqual(data["sources"], [])
         for practice in ("study", "conversation"):
             with self.assertRaisesRegex(ServiceError, "검색"):
                 self.service.ask("learn", QUESTION, practice=practice, web_required=True)
@@ -142,7 +223,7 @@ class LessonServiceTest(unittest.TestCase):
         self.post.assert_not_called()
 
     def test_unknown_mode_or_menu_is_rejected_before_request(self):
-        for invalid in (dict(practice="other"), dict(situation="other"), dict(level="other"),
+        for invalid in (dict(practice="other"), dict(situation="other"), dict(situation=""), dict(level="other"),
                         dict(language="other")):
             with self.assertRaises(ServiceError):
                 self.service.ask("learn", QUESTION, **invalid)
@@ -209,6 +290,8 @@ class LessonServiceTest(unittest.TestCase):
         self.assertEqual(request["reasoning"]["effort"], "high")
         self.assertIn("한국어 존댓말", request["instructions"])
         self.assertIn("발음이나 억양", request["instructions"])
+        self.assertIn("후리가나", request["instructions"])
+        self.assertNotIn("식당 주문", request["instructions"])
         self.assertEqual(json.loads(request["input"][0]["content"]), [
             {"role": "assistant", "content": "こんにちは。"}, *history[3:5],
         ])
@@ -263,6 +346,15 @@ class LessonControllerTest(unittest.TestCase):
         self.ctrl.action("send", {"text": "メニューをください。", "deep": True})
         self.wait("reply")
 
+    def test_free_talk_starts_with_only_language_and_level(self):
+        self.ctrl.action("learn", {"language": "영어", "practice": "conversation", "level": "초급"})
+        self.assertEqual(self.wait("reply")["text"], "What would you like to talk about?")
+        self.assertEqual(self.ctrl.lesson["situation"], "")
+        self.assertEqual(self.ctrl.messages[0], {
+            "role": "user", "language": "영어", "practice": "conversation",
+            "content": "영어 실제 회화 · 프리토킹 · 초급",
+        })
+
     def test_review_once_with_voice_and_sources_in_history(self):
         with patch.object(self.service, "summary") as summarize, patch.object(
             self.service, "ask", side_effect=[{"text": "こんにちは。", "sources": [SOURCE]}, {"text": "はい。"}]
@@ -272,6 +364,7 @@ class LessonControllerTest(unittest.TestCase):
             self.ctrl.action("learn", begin)
             self.wait("reply")
             self.assertTrue(ask.call_args.kwargs["web_required"])
+            self.assertEqual(ask.call_args.kwargs["situation"], "")
             self.ctrl.action("review")
             self.wait("error")
             review.assert_not_called()
@@ -296,9 +389,11 @@ class LessonControllerTest(unittest.TestCase):
             self.assertEqual(ask.call_count, 2)
             review.assert_called_once()
             self.assertTrue(review.call_args.kwargs["deep"])
+            self.assertEqual(review.call_args.kwargs["situation"], "")
             self.ctrl.action("leave")
             record, = self.ctrl.db.history()
-            self.assertIn("일본어 실제 회화", record["title"])
+            self.assertEqual(record["title"], "일본어 실제 회화 · 프리토킹 · 하")
+            self.assertEqual(record["messages"][0]["language"], "일본어")
             self.assertEqual(record["summary"], REVIEW)
             self.assertEqual(record["messages"][1]["sources"], [SOURCE])
             self.assertEqual(record["messages"][-1], {"role": "assistant", "review": True, "content": REVIEW})

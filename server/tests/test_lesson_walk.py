@@ -27,12 +27,12 @@ def response(method, url, **options):
             "type": "search", "sources": [{"url": "https://example.org/phrases", "title": "Phrases"}],
         }})
     if options.get("stream"):
-        text = "こんにちは。" if "일본어" in payload["instructions"] else "Good morning."
+        text = "今日は晴れです。" if "일본어" in payload["instructions"] else "Good morning."
         fields = {"text": text}
         if "meaning" in payload["text"]["format"]["schema"]["required"]:
-            fields["meaning"] = "안녕하세요." if text == "こんにちは。" else "좋은 아침이에요."
+            fields["meaning"] = "오늘은 맑아요." if text == "今日は晴れです。" else "좋은 아침이에요."
     else:
-        phrase = "こんにちは。" if "일본어" in payload["instructions"] else "Good morning."
+        phrase = "お元気ですか。" if "일본어" in payload["instructions"] else "Good morning."
         fields = dict(feedback="정중하게 인사하셨어요.", phrase=phrase, meaning="안녕하세요.")
     raw = json.dumps(fields, ensure_ascii=False)
     result = {"status": "completed", "output": [*items, {
@@ -79,15 +79,29 @@ class LessonWalkTest(unittest.TestCase):
         self.post.assert_not_called()
         self.assertFalse(self.output.exists())
         self.assertEqual(json.loads(self.log.getvalue()), {
-            "sessions": ["ja-conversation"], "requests": 3, "live": False,
+            "sessions": ["ja-conversation"], "requests": 3, "live": False, "test_web": False,
         })
 
-    def test_all_four_sessions_use_ten_mocked_requests(self):
+    def test_no_search_by_default_even_after_followup(self):
         self.assertTrue(walk.run(self.output, list(walk.SESSIONS), "mock-key", False), self.log.getvalue())
+        payloads = [call.kwargs["json"] for call in self.post.call_args_list]
+        self.assertEqual(len(payloads), 10)
+        self.assertTrue(all("tools" not in p and "tool_choice" not in p for p in payloads))
+        self.assertEqual([p["reasoning"]["effort"] for p in payloads],
+                         ["none", "low"] * 2 + ["none", "low", "low"] * 2)
+        self.assertFalse(list(self.output.glob("*-qr.png")))
+
+    def test_all_four_sessions_use_ten_mocked_requests(self):
+        self.assertTrue(walk.run(self.output, list(walk.SESSIONS), "mock-key", False, test_web=True),
+                        self.log.getvalue())
         self.assertEqual(self.post.call_count, 10)
         requests_sent = [call.kwargs["json"] for call in self.post.call_args_list]
         self.assertEqual(sum("tools" in body for body in requests_sent), 4)
         self.assertEqual(sum(bool(body.get("stream")) for body in requests_sent), 8)
+        for language, body in zip(("영어", "일본어"), requests_sent[4::3]):
+            self.assertIn("프리토킹", body["instructions"])
+            self.assertIn(language + " 실제 회화 · 프리토킹", body["input"][0]["content"])
+            self.assertNotRegex(body["instructions"], "호텔 체크인|물건 사기")
         files = list(self.output.glob("*.png"))
         self.assertEqual(len(files), 14)
         self.assertEqual(len(list(self.output.glob("*-qr.png"))), 4)
@@ -99,7 +113,7 @@ class LessonWalkTest(unittest.TestCase):
         self.assertEqual(sum("first_ms" in record for record in records), 8)
         self.assertEqual(sum("reply_ms" in record for record in records), 10)
         self.assertEqual(records[-1]["totals"]["web_calls"], 4)
-        for private in ("Good morning", "정중하게", "mock-key", "example.org", "駅はどこ"):
+        for private in ("Good morning", "정중하게", "mock-key", "example.org", "駅はどこ", "rosemary", "公園"):
             self.assertNotIn(private, self.log.getvalue())
 
     def test_failed_request_stops_all_further_sessions(self):

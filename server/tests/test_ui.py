@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import QAbstractButton, QApplication, QCheckBox, QFrame, QL
 
 from tele.ui import Window
 from tele.store import DEFAULTS, VOICES
+from tele.ui.ruby import RubyLabel
 from tele.ui.widgets import ArticleButton, Bar, MENU, SourceCard
 from tele.ui.window import LESSONS
 
@@ -584,6 +585,25 @@ class WindowTest(unittest.TestCase):
             self.assertEqual(self.w.step, "level")
             self.tap("home")
 
+    def test_free_talk_skips_situations_even_after_switching_from_study(self):
+        for name in ("learn", "일본어", "중", "식당 주문", "back", "back", "back", "conversation", "영어"):
+            self.tap(name)
+        for level in LESSONS["level"][1]:
+            self.assertEqual(self.w.step, "level")
+            self.assertFalse(self.w.deep.isChecked())
+            self.assertIsNone(self.w.page.findChild(QAbstractButton, "식당 주문"))
+            self.tap("deep")
+            self.tap(level)
+            self.assertEqual(self.w.step, "lesson")
+            self.assertIn("프리토킹", self.labels())
+            self.assertTrue(self.w.deep.isChecked())
+            self.assertEqual(self.backend.calls[-1], ("learn", {
+                "language": "영어", "level": level, "practice": "conversation",
+                "situation": "", "deep": True, "web_required": False,
+            }))
+            self.tap("back")
+        self.tap("home")
+
     def test_conversation_review_after_a_spoken_turn_and_retry(self):
         def button(name):
             return self.w.page.findChild(QAbstractButton, name)
@@ -600,12 +620,14 @@ class WindowTest(unittest.TestCase):
                 self.tap(language)
                 self.tap("back")
                 self.assertTrue(button("conversation").isChecked())
-                for name in (language, "초급", "web-reference", "호텔 체크인"):
+                for name in (language, "web-reference", "초급"):
                     self.tap(name)
                 self.assertEqual(self.backend.calls[-1], ("learn", {
-                    "language": language, "level": "초급", "situation": "호텔 체크인",
+                    "language": language, "level": "초급", "situation": "",
                     "practice": "conversation", "deep": False, "web_required": True,
                 }))
+                self.assertIn("프리토킹", self.labels())
+                self.assertNotIn("어떤 상황을 연습할까요?", self.labels())
                 self.assertIn("웹에서", self.w.pending.message.text())
                 self.assertFalse(button("review").isEnabled())
                 self.backend.changed.emit("reply", {
@@ -644,8 +666,9 @@ class WindowTest(unittest.TestCase):
                 for name in ("record", "web-reference", "deep", "send", "review"):
                     self.assertFalse(button(name).isVisible())
                 self.assertEqual(self.w.size(), QSize(720, 1280))
+                self.assertEqual(button("another-lesson").accessibleName(), "난이도 다시 고르기")
                 self.tap("another-lesson")
-                self.assertEqual(self.w.step, "situation")
+                self.assertEqual(self.w.step, "level")
                 self.assertFalse(button("web-reference").isChecked())
                 self.assertEqual(self.backend.calls[-2:], [("leave", {}), ("enter", {"mode": "learn"})])
                 self.tap("home")
@@ -668,8 +691,47 @@ class WindowTest(unittest.TestCase):
         self.assertIn("한국어 리뷰", labels)
         self.assertEqual(labels.count(review), 1)
 
+    def test_japanese_readings_follow_the_text_without_changing_speech_or_history(self):
+        def readings():
+            return [label.text() for label in self.w.feed.findChildren(RubyLabel)]
+
+        self.tap("learn")
+        self.assertEqual(self.w.page.findChild(RubyLabel).text(), "日本語")
+        for name in ("conversation", "일본어", "하"):
+            self.tap(name)
+        self.backend.changed.emit("partial", {"text": "何を"})
+        self.assertIsInstance(self.w.pending.message, RubyLabel)
+        self.assertEqual(self.w.pending.message.text(), "何を")
+        self.backend.changed.emit("reply", {"text": "何を話しましょうか。"})
+        speech = "公園を散歩しました。"
+        self.record(speech)
+        self.assertIsInstance(self.w.draft.message, RubyLabel)
+        self.tap("send")
+        self.assertEqual(self.backend.calls[-1][1]["text"], speech)
+        self.backend.changed.emit("reply", {"text": "いいですね。"})
+        self.tap("review")
+        review = "아침을 덧붙여 보세요.\n今朝、公園を散歩しました。"
+        self.backend.changed.emit("review", {"text": review})
+        self.assertIn(review, readings())
+        self.tap("home")
+        self.tap("history")
+        for language in ("일본어", None, "영어"):
+            message = {"role": "user", "content": speech}
+            if language:
+                message["language"] = language
+            self.w._detail({
+                "mode": "learn", "title": "산책 이야기", "summary": review,
+                "messages": [message, {"role": "assistant", "review": True, "content": review}],
+            })
+            self.app.processEvents()
+            self.assertEqual(readings(), [] if language == "영어" else [speech, review])
+            self.tap("back")
+        self.tap("home")
+        self.tap("chat")
+        self.assertFalse(readings())
+
     def test_back_during_review_cancels_wait_and_ignores_late_feedback(self):
-        for name in ("learn", "conversation", "영어", "하", "식당 주문"):
+        for name in ("learn", "conversation", "영어", "하"):
             self.tap(name)
         self.backend.changed.emit("reply", {"text": "What would you like?"})
         self.record("Water, please.")
@@ -679,10 +741,9 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(self.w.wait_timer.isActive())
         self.tap("back")
         self.assertFalse(self.w.wait_timer.isActive())
-        self.assertEqual(self.w.step, "situation")
+        self.assertEqual(self.w.step, "level")
         self.backend.changed.emit("review", {"text": "지난 회화의 리뷰"})
         self.assertNotIn("지난 회화의 리뷰", self.labels())
-        self.tap("back")
         self.tap("back")
         self.tap("study")
         for name in ("영어", "하", "길 묻기"):
@@ -699,6 +760,7 @@ class WindowTest(unittest.TestCase):
             self.tap(language)
             self.tap("초급")
             self.tap("호텔 체크인")
+            self.assertEqual(isinstance(self.w.pending.message, RubyLabel), language == "일본어")
             header = next(f for f in self.w.page.findChildren(QFrame, "panel")
                           if f.accessibleName() == f"{badge} | {language} | 호텔 체크인")
             self.assertEqual(len(header.findChildren(QFrame, "divider")), 2)

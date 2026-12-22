@@ -296,13 +296,16 @@ class _Preview:
 
 
 def _response(env, instructions, messages, schema, *, search=None, shopping=False,
-              guidance=False, strict_search=False, deep=False, on_text=None):
+              guidance=False, strict_search=False, deep=False, on_text=None, lesson_opening=False):
     # 모델 선택은 이번 질문에만 적용해요. 이력 요약은 언제나 기본 모델을 써요.
     if deep:
         model = env.get("TELE_DEEP_MODEL") or "gpt-6.2-sol"
     else:
         model = env.get("TELE_AI_MODEL") or "gpt-6-luna"
     effort = "high" if deep else ("medium" if guidance else "low")
+    # 기기가 만든 첫 인사만 추론을 생략해요. 사용자가 말한 내용과 리뷰는 문맥을 살펴요.
+    if lesson_opening and not deep and not search and model == "gpt-6-luna":
+        effort = "none"
     payload = {
         "model": model,
         "store": False,
@@ -550,6 +553,7 @@ cell은 빈 문자열입니다. 모른다고 하시면 한층 쉽게 설명하�
         result, refs = _response(
             env, prompt, history, schema, search="required" if web else None,
             strict_search=web, deep=deep is True, on_text=preview if on_text is not None else None,
+            lesson_opening=len(messages) == 1 and messages[0].get("practice") == practice,
         )
         text = _display(result["text"])
         if web:

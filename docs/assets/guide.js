@@ -95,8 +95,8 @@ const screens = [
         title: label('어떤 언어로 연습할까요?', 'Which language would you like to practise?'),
         steps: [
           label('‘학습’과 ‘실제 회화’ 중 하나를 고른 뒤 영어 또는 일본어를 눌러요. 국기와 언어 이름을 확인하세요.', 'Choose Study or Conversation, then English or Japanese. Check the flag and language name.'),
-          label('난이도는 초급·하·중 세 단계예요. 식당 주문, 길 묻기 등 여덟 가지 상황 중 하나를 골라요.', 'Choose one of three levels and eight situations, such as ordering a meal or asking for directions.'),
-          label('‘웹 참고’와 ‘깊은 사고’는 상황을 고르기 전에도, 대화 중에도 바꿀 수 있어요.', 'You can change Use the web and Deep thinking before choosing a situation or during a conversation.')
+          label('학습은 난이도와 상황을 고르면 시작해요. 실제 회화는 난이도만 고르면 바로 대화할 수 있어요.', 'In Study, choose a level and a situation. In Conversation, pick a level and start talking.'),
+          label('두 방식 모두 ‘웹 참고’를 직접 켰을 때만 검색해요. 연습을 시작할 때나 대화 중에 바꿀 수 있어요.', 'Both modes use search only when you turn on Use the web. You can change it before or during practice.')
         ],
         related: 'learn-study', action: label('일본어로 길 묻기', 'Ask for directions in Japanese')
       },
@@ -106,30 +106,30 @@ const screens = [
         alt: label('일본어 초급 학습에서 길을 묻고 한국어 뜻을 확인하는 예시', 'A beginner Japanese lesson with directions and Korean explanations'),
         steps: [
           label('‘학습’에서 일본어, 초급, 길 묻기를 고른 예시예요. 국기와 언어 이름을 확인하세요.', 'This example uses beginner Japanese and the directions scenario in Study. Check the flag and language name.'),
-          label('“駅はどこですか。”라고 물어보세요. “駅はまっすぐ行ったところです。”는 곧장 가면 역이 나온다는 뜻이에요.', 'Ask “駅はどこですか。” The reply “駅はまっすぐ行ったところです。” means the station is straight ahead.'),
-          label('한국어 설명을 읽고 따라 말해 보세요. 말이 너무 빠르면 설정에서 AI가 읽는 속도를 낮출 수 있어요.', 'Read the Korean explanation and try saying it aloud. Slow the AI voice down in Settings if you need more time.')
+          label('“駅はどこですか。”라고 물으면 “駅はあちらです。”라고 답해요. 역이 저쪽에 있다는 뜻이에요.', 'Ask “駅はどこですか。” The reply “駅はあちらです。” means the station is over there.'),
+          label('한자 駅 위에 적힌 えき가 읽는 법이에요. 한국어 뜻을 확인하고 소리 내어 따라 해 보세요.', 'The small えき above 駅 shows how to read it. Check the Korean meaning and try saying the phrase aloud.')
         ],
-        related: 'learn-conversation', action: label('영어 회화 예시 보기', 'See conversation practice in English')
+        related: 'learn-conversation', action: label('일본어 프리토킹 보기', 'See free conversation in Japanese')
       },
       {
         id: 'learn-conversation', caption: label('실제 회화', 'Conversation'),
-        title: label('호텔에서 영어로 체크인하기', 'Check in at a hotel in English'),
-        alt: label('호텔 직원 역할의 AI가 객실 키 카드를 몇 장 드릴지 영어로 묻는 화면', 'The AI receptionist asks how many key cards you need'),
+        title: label('어제 산책한 이야기를 꺼내요', 'Talk about a walk in the park'),
+        alt: label('일본어 프리토킹에서 공원 이야기를 나누는 화면. 한자 위에는 읽는 법이 보입니다.', 'A free conversation about a park in Japanese with furigana above kanji'),
         steps: [
-          label('‘실제 회화’에서 AI는 고른 언어로만 대답해요. 여기서는 호텔 직원 역할을 맡아요.', 'In Conversation, AI replies only in your chosen language. Here it plays a hotel receptionist.'),
-          label('객실 키 카드를 몇 장 드릴지 물으면 “Two, please.”라고 답해 보세요. 실제 이름이나 번호는 말하지 마세요.', 'When asked how many key cards you need, try “Two, please.” Keep your real name and numbers private.'),
+          label('영어 또는 일본어와 난이도를 고르세요. AI가 어떤 이야기를 하고 싶은지 물어요.', 'Choose English or Japanese and a level. AI asks what you would like to talk about.'),
+          label('어제 공원에 다녀왔다고 말하니 공원에 무엇이 있었는지 물어봐요. 다른 이야기로 넘어가도 돼요.', 'Here the learner mentions a walk. AI asks what was in the park. You can change the subject at any time.'),
           label('한 번 이상 말을 주고받은 뒤 ‘회화 끝내고 한국어 리뷰 보기’를 눌러요.', 'After at least one exchange, tap ‘회화 끝내고 한국어 리뷰 보기’ to finish and get feedback in Korean.')
         ],
         related: 'learn-review', action: label('한국어 리뷰 읽기', 'Read the review in Korean')
       },
       {
         id: 'learn-review', caption: label('한국어 리뷰', 'Review in Korean'),
-        title: label('객실 키 카드 두 장을 부탁하려면?', 'How do I ask for two key cards?'),
-        alt: label('한국어 조언과 객실 키 카드를 부탁하는 영어 문장, 그 뜻을 나란히 보여 주는 화면', 'Korean feedback, an English request for two key cards and its translation'),
+        title: label('공원에서 무엇을 봤나요?', 'What did you see in the park?'),
+        alt: label('한국어 리뷰에 공원의 꽃과 나무를 소개하는 일본어 예문과 뜻을 함께 보여 주는 화면', 'Feedback in Korean and a Japanese example about flowers and trees with its translation'),
         steps: [
-          label('이 대화에서는 “Hello, I have a reservation.”으로 예약 사실을 자연스럽게 알린 점을 짚어 줘요.', 'The review notes that “Hello, I have a reservation.” sounded natural.'),
-          label('다음에 쓸 표현은 “Could I have two key cards, please?”예요. 바로 아래에 한국어 뜻이 나와요.', 'Try “Could I have two key cards, please?” The Korean meaning appears just below it.'),
-          label('다시 연습하려면 ‘다른 상황 고르기’를 눌러요.', 'Tap ‘다른 상황 고르기’ to practise another situation.')
+          label('어제 공원을 산책했다는 말이 자연스러웠다고 알려 줘요.', 'The review says the learner described yesterday’s walk naturally.'),
+          label('다음에는 공원에 꽃과 나무가 많았다고 덧붙여 보세요. 예문 아래에 한국어 뜻이 나와요.', 'Try adding that the park had lots of flowers and trees. The example includes a Korean translation.'),
+          label('‘난이도 다시 고르기’를 누르면 같은 언어로 새 대화를 시작할 수 있어요.', 'Tap ‘난이도 다시 고르기’ to choose a level for a new conversation in the same language.')
         ],
         related: 'voice', action: label('AI가 말하는 속도 바꾸기', 'Adjust the speaking speed')
       }
@@ -283,7 +283,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.1.0&rev=5';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.1.0&rev=6';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);

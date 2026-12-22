@@ -4,7 +4,7 @@ Tele-Helper source is distributed under [GNU GPL version 3](../LICENSE). Third-p
 
 ## 검토 결과
 
-2026-12-21 기준으로 **현재 소스와 설치 방식에서 GPL-3.0과 직접 충돌하는 런타임 구성요소는 확인되지 않았습니다.** 근거는 아래의 패키지 라이선스, 검사한 Pi 설치본, 웹 앱 잠금 파일과 가중치의 배포 표시입니다. 재배포 경로에 따라 조건이 달라집니다.
+2026-12-22 기준으로 **현재 소스와 설치 방식에서 GPL-3.0과 직접 충돌하는 런타임 구성요소는 확인되지 않았습니다.** 근거는 아래의 패키지 라이선스, 검사한 Pi 설치본, 웹 앱 잠금 파일과 가중치의 배포 표시입니다. 재배포 경로에 따라 조건이 달라집니다.
 
 - **소스 공개** 시 [GPL 전문](../LICENSE)과 저작권 고지, 수정 사실 및 날짜를 유지합니다. 웹 도우미의 압축된 자바스크립트를 받는 사람도 그 버전의 소스와 빌드 방법, 라이선스 고지를 확인할 수 있어야 합니다.
 - **기기나 설치 이미지 배포** 시 포함된 각 라이브러리의 고지와 대응 소스, 필요한 설치 정보를 함께 점검합니다. 현 저장소는 Raspberry Pi OS 이미지나 전체 패키지 바이너리를 포함하지 않습니다.
@@ -19,6 +19,8 @@ Tele-Helper source is distributed under [GNU GPL version 3](../LICENSE). Third-p
 | [Python 3](https://docs.python.org/3/license.html) | 현재 CPython 3 계열의 PSF 라이선스는 GPL 호환입니다. |
 | [PyQt6](https://www.riverbankcomputing.com/software/pyqt/) 6.9.0-2 | 공개 버전은 **GPL v3**입니다. Qt 라이브러리의 LGPL과 구분합니다. |
 | [Qt 6](https://doc.qt.io/qt-6/licensing.html) · [Widgets](https://github.com/qt/qtbase/blob/dev/src/widgets/kernel/qwidget.cpp) · [SVG](https://doc.qt.io/qt-6/qtsvg-index.html) · [Wayland 클라이언트](https://github.com/qt/qtwayland/blob/6.8/src/client/qwaylanddisplay.cpp) | 확인한 공개 모듈에는 GPL v3 또는 LGPL v3 선택지가 있습니다. Pi OS의 동적 라이브러리를 사용합니다. LGPL 라이브러리를 함께 배포할 경우 그 라이브러리의 수정·교체 권리도 보존합니다. |
+| [MeCab 및 Python 바인딩](https://packages.debian.org/trixie/python3-mecab) | Debian 패키지의 원저작물은 BSD-3-Clause, GPL-2.0-or-later 또는 LGPL-2.1-or-later 중 선택합니다. 기기에서 일본어 단어의 읽기를 찾습니다. |
+| [MeCab IPADIC UTF-8](https://packages.debian.org/trixie/mecab-ipadic-utf8) | [BSD-3-Clause-with-ICOT-term 고지](https://metadata.ftp-master.debian.org/changelogs/main/m/mecab-ipadic/mecab-ipadic_2.7.0-20070801%2Bmain-3_copyright)를 따르는 별도 사전 데이터입니다. 저장소에 사전을 포함하지 않습니다. 기기 이미지에 사전을 넣어 배포할 때는 저작권 고지와 ICOT 조건을 포함한 전문을 유지하세요. |
 | [Picamera2](https://github.com/raspberrypi/picamera2/blob/v0.3.39/LICENSE) 0.3.39-1 · [libcamera](https://github.com/libcamera-org/libcamera/blob/master/src/py/libcamera/py_main.cpp) | Python 카메라 인터페이스는 BSD-2-Clause, libcamera 코어와 확인한 Python 바인딩은 LGPL-2.1-or-later입니다. |
 | [OpenCV](https://opencv.org/license/) 4.10.0+dfsg-5 | 4.5 이상은 Apache-2.0입니다. DNN 모듈로 ONNX를 읽습니다. 이 경로에 Ultralytics 패키지나 ONNX Runtime은 필요하지 않습니다. |
 | [NumPy](https://github.com/numpy/numpy/blob/main/LICENSE.txt) · [Pillow](https://github.com/python-pillow/Pillow/blob/main/LICENSE) | 각각 BSD-3-Clause, MIT-CMU 계열입니다. 배열 처리와 모의 카메라 그림에 사용합니다. |

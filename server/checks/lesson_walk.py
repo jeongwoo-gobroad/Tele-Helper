@@ -26,8 +26,8 @@ from tele.ui.widgets import Bubble, SourceCard
 SESSIONS = {
     "en-study": ("영어", "하", "식당 주문", "Could I have some water, please?", False),
     "ja-study": ("일본어", "초급", "길 묻기", "駅はどこですか。", True),
-    "en-conversation": ("영어", "중", "호텔 체크인", "Hello, I have a reservation.", True),
-    "ja-conversation": ("일본어", "하", "물건 사기", "すみません、これはいくらですか。", False),
+    "en-conversation": ("영어", "중", "", "I planted some rosemary today. Do you like herbs?", True),
+    "ja-conversation": ("일본어", "하", "", "昨日、近くの公園を散歩しました。", False),
 }
 SIZE = QSize(720, 1280)
 REPLY_MS = 1500
@@ -87,7 +87,7 @@ class Walk:
         expected, self.expected = self.expected, None
         body = kwargs.get("json", {})
         if (not expected or url != "https://api.openai.com/v1/responses"
-                or body.get("model") != "gpt-6-luna" or body.get("reasoning", {}).get("effort") != "low"
+                or body.get("model") != "gpt-6-luna" or body.get("reasoning", {}).get("effort") != expected[2]
                 or bool(kwargs.get("stream")) != (expected[0] == "reply")
                 or (body.get("tool_choice") == "required") != expected[1]
                 or [tool.get("type") for tool in body.get("tools", [])] != (["web_search"] if expected[1] else [])):
@@ -97,7 +97,7 @@ class Walk:
 
     def turn(self, session, action, web=False):
         win, api, audit = self.win, self.backend.services, self.audit
-        language, _, situation, transcript, _ = SESSIONS[session]
+        language, level, situation, transcript, _ = SESSIONS[session]
         review = action == "review"
         kind = "review" if review else "reply"
         name = f"{session}-{action}"
@@ -111,9 +111,10 @@ class Walk:
             tap(self.button("web-reference"))
         prior = 0 if action == "start" else len(win.feed.findChildren(SourceCard))
         self.events.clear()
-        self.expected = kind, web
+        self.expected = kind, web, "none" if action == "start" and not web else "low"
+        audit.current["lesson_opening"] = action == "start" and not web
         self.start = time.monotonic()
-        tap(self.button(situation if action == "start" else action))
+        tap(self.button((situation or level) if action == "start" else action))
         wait_for(lambda: any(k in ("error", kind) for k, _ in self.events), timeout=155)
         audit.current["reply_ms"] = round((time.monotonic() - self.start) * 1000)
         event, data = self.events[-1]
@@ -148,13 +149,16 @@ class Walk:
                              auto_visible=visible)
         return checks
 
-    def session(self, name):
+    def session(self, name, test_web):
         practice = name.split("-")[1]
         language, level, _, transcript, web = SESSIONS[name]
         self.backend.services.env["TELE_MOCK_TRANSCRIPT"] = transcript
-        for control in ("learn", practice, language, level):
+        for control in ("learn", practice, language):
             tap(self.button(control))
-        steps = [("start", web), ("send", not web)]
+        if practice == "study":
+            tap(self.button(level))
+        start_web, send_web = test_web and web, test_web and not web
+        steps = [("start", start_web), ("send", send_web)]
         if practice == "conversation":
             steps.append(("review", False))
         for action, use_web in steps:
@@ -166,15 +170,18 @@ class Walk:
         tap(self.button("home"))
         saved = self.backend.db.history()[0]
         valid = (saved["mode"] == "learn" and saved["messages"] == messages
+                 and messages[0]["language"] == language
                  and messages[0]["practice"] == practice and messages[2]["content"] == transcript
-                 and bool(messages[1].get("sources")) == web != bool(messages[3].get("sources")))
+                 and bool(messages[1].get("sources")) == start_web
+                 and bool(messages[3].get("sources")) == send_web)
         if practice == "conversation":
-            valid = valid and messages[-1].get("review") is True and saved["summary"] == messages[-1]["content"]
+            valid = (valid and "프리토킹" in saved["title"] and messages[-1].get("review") is True
+                     and saved["summary"] == messages[-1]["content"])
         emit(session=name, history=valid, messages=len(messages))
         return valid
 
 
-def run(output, names, key, display):
+def run(output, names, key, display, *, test_web=False):
     if not display:
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
     app = QApplication.instance() or QApplication([])
@@ -195,7 +202,7 @@ def run(output, names, key, display):
                 QTest.qWait(300)
                 if win.size() != SIZE:
                     raise RuntimeError("Check the display size before starting")
-                passed = all(walk.session(name) for name in names)
+                passed = all(walk.session(name, test_web) for name in names)
                 emit(passed=passed, steps=walk.audit.cases, totals=dict(walk.audit.totals))
                 return passed
             finally:
@@ -209,18 +216,20 @@ def main(argv=None):
     parser.add_argument("output", type=Path)
     parser.add_argument("--only", nargs="+", choices=SESSIONS)
     parser.add_argument("--display", action="store_true", help="Show the Pi display")
+    parser.add_argument("--test-web", action="store_true", help="Explicitly toggle web search in each session")
     parser.add_argument("--live", action="store_true", help="Use paid Luna responses and save PNGs")
     args = parser.parse_args(argv)
     names = args.only or list(SESSIONS)
     if len(set(names)) != len(names):
         parser.error("Choose each session only once")
-    emit(live=args.live, sessions=names, requests=sum(2 + name.endswith("-conversation") for name in names))
+    emit(live=args.live, sessions=names, test_web=args.test_web,
+         requests=sum(2 + name.endswith("-conversation") for name in names))
     if not args.live:
         return
     key = dotenv_values(".env", interpolate=False).get("OPENAI_API_KEY")
     if not key:
         parser.error("Missing API key")
-    if not run(args.output, names, key, args.display):
+    if not run(args.output, names, key, args.display, test_web=args.test_web):
         raise SystemExit(1)
 
 

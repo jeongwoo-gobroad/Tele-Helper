@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 )
 
 from .icons import icon
+from .ruby import RubyLabel
 
 INK = "ink"
 SUBTLE = "subtle"
@@ -178,13 +179,13 @@ class Style:
                 font.setPixelSize(pixels)
         return font
 
-    def label(self, text, size=28, color=INK, bold=False, align=LEFT, wrap=True):
-        label = QLabel()
+    def label(self, text, size=28, color=INK, bold=False, align=LEFT, wrap=True, *, furigana=False):
+        label = RubyLabel(self) if furigana else QLabel()
         label.setTextFormat(Qt.TextFormat.PlainText)
-        label.setText(text)
         label.setFont(self.font(size, bold))
         label.setAlignment(align)
         label.setWordWrap(wrap)
+        label.setText(text)
         label.setProperty("ink", color)
         label.setSizePolicy(QSizePolicy.Policy.Ignored if wrap else STRETCH,
                             QSizePolicy.Policy.Preferred)
@@ -356,13 +357,13 @@ class Tile(QAbstractButton):
 
 
 class Bubble(QFrame):
-    def __init__(self, style, author, text, own=False):
+    def __init__(self, style, author, text, own=False, *, furigana=False):
         super().__init__()
         self.setObjectName("panel")
         self.setProperty("own", own)
         body = column(self, style.px(21), style.px(6))
         self.author = style.label(author, 23, BLUE if own else TEAL, True)
-        self.message = style.label(text, 29)
+        self.message = style.label(text, 29, furigana=furigana)
         body.addWidget(self.author)
         body.addWidget(self.message)
 

@@ -28,7 +28,7 @@ LESSONS = {
 
 PRACTICES = {
     "study": ("학습", "한국어 풀이를 보며 한 문장씩 연습해요."),
-    "conversation": ("실제 회화", "외국어로 대화하고 한국어 리뷰를 받아요."),
+    "conversation": ("실제 회화", "자유롭게 대화하고 한국어 리뷰를 받아요."),
 }
 
 VOICE_LABELS = {
@@ -191,6 +191,7 @@ class Window(QWidget):
         self.review_button = None
         self.sent_speech = False
         self.review_ready = False
+        self.furigana = False
 
     def _back(self):
         if self.source_card:
@@ -203,7 +204,7 @@ class Window(QWidget):
             self._choices("language" if self.step == "level" else "level")
         elif self.step in ("lesson", "reviewing", "reviewed"):
             self._leave()
-            self._choices("situation")
+            self._choices(self._lesson_start_step())
             self._activate()
         else:
             self._home()
@@ -313,7 +314,8 @@ class Window(QWidget):
             divider.setObjectName("divider")
             divider.setFixedSize(p(2), p(32))
             line.addWidget(divider)
-            line.addWidget(t.label(caption, size, INK, True, align, False), 0, align)
+            label = t.label(caption, size, INK, True, align, False, furigana=caption == "日本語")
+            line.addWidget(label, 0, align)
         line.addStretch()
         if level:
             line.addWidget(t.label(level, 25, TEAL, True, wrap=False), 0, Qt.AlignmentFlag.AlignRight)
@@ -344,8 +346,10 @@ class Window(QWidget):
             self._language_row(self.lesson["language"], level=level)
         self.body.addStretch()
         self.body.addWidget(t.label(prompt, 36, INK, True))
-        if step == "situation":
-            self.body.addWidget(t.label("상황을 누르면 시작해요. 웹 참고를 켜면 인터넷에서 찾아봐요.", 24, SUBTLE))
+        if step == self._lesson_start_step():
+            hint = ("난이도를 누르면 주제 없이 자유롭게 대화해요." if practice == "conversation"
+                    else "상황을 누르면 시작해요. 웹 참고를 켜면 인터넷에서 찾아봐요.")
+            self.body.addWidget(t.label(hint, 24, SUBTLE))
             options = row(gap=self.p(16))
             self.web_reference = ReplyOption(t, "web-reference", 320)
             self.deep = ReplyOption(t, "deep", 320)
@@ -371,9 +375,15 @@ class Window(QWidget):
     def _lesson_title(self):
         return "AI와 실제 회화" if self.lesson["practice"] == "conversation" else "AI와 외국어 학습"
 
+    def _lesson_start_step(self):
+        return "level" if self.lesson["practice"] == "conversation" else "situation"
+
     def _pick(self, step, choice):
         self.lesson[step] = choice
-        if step == "situation":
+        if step == self._lesson_start_step():
+            if self.lesson["practice"] == "conversation":
+                # 학습 도중 뒤로 돌아와 회화로 바꿔도 이전 상황을 넘기지 않아요.
+                self.lesson["situation"] = ""
             deep = self.deep.isChecked()
             web = self.web_reference.isChecked()
             self.step = "lesson"
@@ -391,6 +401,7 @@ class Window(QWidget):
         subtitle = "AI가 말을 글로 바꿔요. 답변은 AI 음성이에요."
         if self.mode == "learn":
             title = self._lesson_title()
+            self.furigana = self.lesson["language"] == "일본어"
             if self.lesson["situation"] == "호텔 체크인":
                 subtitle = "AI와 연습해요. 실제 이름과 번호는 말하지 마세요."
         self.assist_search = self.mode == "assist" and getattr(self.backend, "assist_search", False)
@@ -401,7 +412,8 @@ class Window(QWidget):
         if self.mode == "assist":
             self._phone(5)
         elif self.mode == "learn":
-            self._language_row(self.lesson["language"], self.lesson["situation"], self.lesson["level"])
+            topic = self.lesson["situation"] or "프리토킹"
+            self._language_row(self.lesson["language"], topic, self.lesson["level"])
         self.feed = Feed(t, self._open_source if self.mode == "assist" else None)
         self.feed.setMinimumHeight(self.p(170))
         self.body.addWidget(self.feed, 3)
@@ -443,7 +455,7 @@ class Window(QWidget):
         self._reply({"text": data["text"], "review": True})
         for button in (self.record, self.web_reference, self.deep, self.review_button):
             button.hide()
-        self.body.addWidget(self.theme.button("다른 상황 고르기", self._back,
+        self.body.addWidget(self.theme.button("난이도 다시 고르기", self._back,
                                               tone="primary", name="another-lesson"))
 
     def _open_source(self, card):
@@ -497,7 +509,7 @@ class Window(QWidget):
         self._sync()
 
     def _bubble(self, author, text, own=False, scroll=True):
-        bubble = Bubble(self.theme, author, text, own)
+        bubble = Bubble(self.theme, author, text, own, furigana=self.furigana)
         self.feed.append(bubble, scroll)
         return bubble
 
@@ -880,6 +892,7 @@ class Window(QWidget):
 
     def _history(self):
         self.step = "list"
+        self.furigana = False
         self._shell("지원 이력 보기", "항목을 누르면 자세한 내용을 볼 수 있어요.")
         self.feed = Feed(self.theme)
         self.body.addWidget(self.feed, 1)
@@ -902,6 +915,9 @@ class Window(QWidget):
         self.feed = Feed(self.theme)
         self.body.addWidget(self.feed, 1)
         messages = record.get("messages", [])
+        # 예전 학습 이력은 언어 정보가 없어서 일본어 한자가 있을 때만 읽는 법을 붙여요.
+        language = messages[0].get("language") if messages else None
+        self.furigana = record.get("mode") == "learn" and language in (None, "일본어")
         # 회화 리뷰가 요약으로도 저장되면 마지막 말풍선에서 한 번만 보여 줘요.
         if (record.get("mode") == "learn" and messages and messages[-1].get("review")
                 and record["summary"] == messages[-1]["content"]):

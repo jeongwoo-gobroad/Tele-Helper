@@ -272,6 +272,7 @@ class Controller(QObject):
         message = {"role": "user", "content": text}
         if mode == "learn" and not self.messages:
             message["practice"] = self.lesson["practice"]
+            message["language"] = self.lesson["language"]
         self.messages.append(message)
         history = self.messages.copy()
         self.changed.emit("status", {"text": "답변을 준비하고 있어요…", "busy": True})
@@ -300,16 +301,20 @@ class Controller(QObject):
             return
         options = {key: data.get(key) for key in ("language", "level", "situation")}
         options["practice"] = data.get("practice", "study")
+        conversation = options["practice"] == "conversation"
+        if conversation:
+            # 이전 화면에서 고른 학습 상황이 새 회화의 주제가 되지 않게 해요.
+            options["situation"] = ""
         lesson.validate(**options)
         self.lesson = options
-        kind = "실제 회화" if options["practice"] == "conversation" else "학습"
-        title = f"{options['language']} {kind} · {options['situation']} · {options['level']}"
+        kind = "실제 회화 · 프리토킹" if conversation else f"학습 · {options['situation']}"
+        title = f"{options['language']} {kind} · {options['level']}"
         self._ask(title, web_required=data.get("web_required") is True, deep=data.get("deep") is True)
 
     def _review(self):
         if self.lesson.get("practice") != "conversation" or self.lesson_state != "ready":
             return
-        # 첫 요청은 상황을 고를 때 자동으로 보낸 문구예요.
+        # 첫 요청은 연습을 시작할 때 자동으로 보낸 문구예요.
         if not any(item["role"] == "user" and reply["role"] == "assistant"
                    for item, reply in zip(self.messages[1:], self.messages[2:])):
             raise ServiceError("먼저 한 번 말씀하시고 답변을 들어 보세요.")

@@ -89,6 +89,8 @@ class Audit:
         parts = payload["input"][-1]["content"]
         assist = isinstance(parts, list)
         effort = "high" if self.deep else ("medium" if assist else "low")
+        if self.current.get("lesson_opening") and not self.deep:
+            effort = "none"
         if payload["model"] != expected or payload["reasoning"]["effort"] != effort:
             self.halt = True
             raise ValueError("unexpected reasoning settings")
