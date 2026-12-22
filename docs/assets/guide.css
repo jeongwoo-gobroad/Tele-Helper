@@ -318,16 +318,43 @@ article, dl > div { border-radius: 17px; background: var(--panel); padding: clam
 article svg,.feature svg { display: block; width: 1.8rem; height: 1.8rem; color: var(--link); margin-bottom: 1rem }
 article p, .feature p { font-size: 1rem }
 .updates { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.6rem 3rem; margin-top: 1.7rem }
-.updates article { display: grid; grid-template-columns: auto 1fr; align-content: start; align-items: center; gap: .75rem; border-radius: 0; background: transparent; padding: 0 }
+.updates article { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr auto; align-items: center; gap: .75rem; border-radius: 0; background: transparent; padding: 0 }
 .updates article:nth-child(n+3) { border-top: 1px solid var(--line); padding-top: 1.6rem }
 .updates svg { width: 3rem; height: 3rem; padding: .65rem; background: var(--tint); border-radius: 14px; margin: 0 }
 .updates h3 { margin: 0 }
-.updates p { grid-column: 1 / -1 }
+.updates p, .updates button { grid-column: 1 / -1; align-self: start; justify-self: start }
 .updates article:first-child svg { background: #eee9ff; color: #5a3fa6 }
 .updates article:nth-child(2) svg { background: #ffefd8; color: #874807 }
 .updates article:last-child svg { background: #dff5ed; color: #00634e }
-.levels { display: flex; flex-wrap: wrap; gap: 0 1.25rem }
-.levels span { white-space: nowrap }
+.speech-times {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 1.2rem 2rem;
+  align-items: center;
+  background: var(--panel);
+  border-radius: 17px;
+  padding: clamp(1rem,2.4vw,1.9rem);
+  margin-top: 1.4rem;
+}
+.speech-times table { border-collapse: collapse; width: 100%; table-layout: fixed; text-align: left; font-size: .94rem; line-height: 1.45 }
+.speech-times caption { text-align: left; font-weight: 700; margin-bottom: .5rem }
+.speech-times th, .speech-times td { padding: .38rem .5rem }
+.speech-times th:first-child { width: 25%; padding-left: 0 }
+.speech-times thead { color: var(--soft); font-size: .88rem; border-bottom: 1px solid var(--line) }
+.speech-times td { font-variant-numeric: tabular-nums; color: var(--text) }
+.speech-times td:last-child { color: var(--link); font-weight: 700 }
+.speech-times td::after {
+  content: "";
+  display: block;
+  width: calc(var(--seconds) * 20%);
+  height: .32rem;
+  margin-top: .22rem;
+  border-radius: 1rem;
+  background: currentColor;
+}
+.speech-times td:first-of-type::after { opacity: .46 }
+.speech-times .annotation { grid-column: 1 / -1; padding-top: 1rem; border-top: 1px solid var(--line); text-wrap: pretty }
+.speech-times a { font-weight: 650; white-space: nowrap }
 .privacy { padding-top: 1.5rem; border-top: 1px solid var(--line) }
 .split { display: grid; grid-template-columns: 1.38fr 1fr; gap: 2rem; align-items: center }
 .feature { display: flex; align-items: flex-start; gap: 1rem; margin-top: 1.7rem }
@@ -391,6 +418,7 @@ footer span { margin-right: auto; font-weight: 680 }
   .steps, dl { grid-template-columns: 1fr }
   .updates { grid-template-columns: 1fr; gap: 1.2rem }
   .updates article + article { border-top: 1px solid var(--line); padding-top: 1.2rem }
+  .speech-times { grid-template-columns: 1fr }
   .steps article { display: grid; grid-template-columns: auto 1fr; column-gap: .92rem }
   .steps svg { width: 1.48rem; height: 1.48rem; margin: 0 }
   .steps p { grid-column: 2 }
@@ -412,6 +440,9 @@ footer span { margin-right: auto; font-weight: 680 }
   .views:lang(en) button { padding-inline: clamp(.38rem,2.35vw,.86rem) }
   .lead .annotation { font-size: .86rem }
   .setup-grid { grid-template-columns: 1fr }
+  .speech-times th:first-child { width: 32% }
+  .speech-times th, .speech-times td { padding-inline: .2rem }
+  .speech-times thead { font-size: .84rem }
   section { margin-bottom: 1rem; border-radius: 18px; padding: 1.3rem }
   .steps article { display: block }
   .steps svg { margin-bottom: .72rem }

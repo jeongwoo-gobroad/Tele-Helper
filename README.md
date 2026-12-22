@@ -1,10 +1,17 @@
-# Tele Helper 1.1.0
+# Tele Helper 1.2.0
 
 [한국어](README.ko.md) · [Project page](https://jeongwoo-gobroad.github.io/Tele-Helper/) · [Helper sign-in](https://tele-helper.xoild.chatgpt.site/) · [3D assembly](https://tele-advisor.xoild.chatgpt.site/)
 
 Tele Helper lets an older adult ask a family member or AI for help with a smartphone. A Raspberry Pi shows a close-up of the phone in the rear dock. The helper highlights a spot on the image. The person at the device reaches in from the side and taps their own phone. No phone-side agent or OS control permission is needed.
 
 <img alt="Tele-Advisor Astra desktop enclosure, CAD rendering" src="docs/assets/astra.png" width="650">
+
+## What’s new in 1.2.0
+
+- **On-device speech** is now the default. On a Raspberry Pi 5, loading Korean, Japanese and US English voices at startup cut [first-sentence synthesis time](docs/verification.md#앱-시작-시-음성-모델-준비) by 0.83–0.90 seconds across three test sentences. Speech recognition and AI replies can still incur API charges.
+- **Phone guidance** compares the original phone image with a gridded copy and marks a cell or intersection. When confidence is low, it [checks the web](docs/services.md#휴대전화-지원의-조건부-검색) before showing the answer.
+- **Language practice** offers guided situations and [free conversation](docs/ui.md#영어와-일본어-연습하기). Japanese text shows readings above kanji, and learners can finish a conversation with feedback in Korean.
+- **The family helper’s name** comes from [`TELE_HELPER_NAME`](docs/services.md#가족-이름-설정) on the Pi. Public examples use 가족 (family).
 
 ## Using the device
 
@@ -19,6 +26,8 @@ The Korean touch UI also supports appointment requests via Gmail, step-by-step A
 
 ## Web references and voice
 
+Text appears as it arrives. The device starts synthesizing speech only after the answer is final.
+
 **AI한테 지원받기** uses the latest phone image to answer a question or check progress. GPT-6 Luna first replies without web tools and estimates its confidence. Below 0.97, the app withholds the draft and checks the same two images once more with a required web search. Only a completed search with a usable HTTPS source can replace that draft. [The screen tests](docs/benchmarks/README.md) show that a confident answer can still point to the wrong place. Compare the label with the instruction before tapping.
 
 AI guidance can shade a grid cell with a border or draw a translucent circle centered on a grid intersection. The AI selects a color and opacity for the mark. Check the label or icon under the mark before tapping the actual phone. When no tap is needed, the AI can answer without a mark. During a family call, the helper controls the pointer and grid manually. [How AI marks work](docs/services.md#ai-지원의-위치-표시)
@@ -31,9 +40,7 @@ For English or Japanese, **학습** offers eight situations with a Korean meanin
 
 When a search provides sources, check the site name under the answer, then tap **QR코드 표시하기** to scan the code with a phone. During guidance, **QR코드 접기** or Back returns to the same step. Local history retains sources, the location indicated during guidance, charts for chat and completed conversation reviews.
 
-In **설정 → AI 목소리 설정**, **기기에서 읽기** (on device) is the default. Choose a row and preview Korean, Japanese or US English. **OpenAI로 읽기** offers six voices and sends the text to OpenAI for potentially billable synthesis. The app remembers the voice for each engine separately. Both use the same reading speed (70–130%) and AI volume (0–100%). Local failures never trigger a paid fallback. Speech recognition and AI answers still follow the online settings.
-
-With on-device speech enabled, the app loads the model and voices for all three languages in the background at startup. Switching to on-device speech also starts loading them. Text appears as it arrives, and speech synthesis begins only after the answer is final.
+In **설정 → AI 목소리 설정**, switching to **기기에서 읽기** (on device) loads the model and voices in the background. Choose a row and preview Korean, Japanese or US English. **OpenAI로 읽기** offers six voices and sends the text to OpenAI for potentially billable synthesis. The app remembers the voice for each engine separately. Both use the same reading speed (70–130%) and AI volume (0–100%). Local failures never trigger a paid fallback. Speech recognition and AI answers still follow the online settings.
 
 ## Owner maintenance
 
@@ -78,7 +85,7 @@ The app keeps transcripts, notes, summaries and preferences in `~/tele/state/ses
 
 ```sh
 cd ~/tele
-QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v
+QT_QPA_PLATFORM=offscreen .venv-tts/bin/python -m unittest discover -s tests -v
 ```
 
 [Device server](server/) · [Helper client](client/) · [Pages](docs/) · [Contributor guide](AGENTS.md) · [GPL-3.0](LICENSE) · [Third-party notices](docs/licenses.md)

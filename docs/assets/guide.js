@@ -3,9 +3,11 @@ const url = new URL(location);
 const english = url.searchParams.get('lang') === 'en';
 if (english) {
   document.documentElement.lang = 'en';
-  document.title = 'Tele-Helper 1.1.0 · Remote phone support for families';
+  document.title = 'Tele-Helper 1.2.0 · Remote phone support for families';
   document.querySelector('meta[name="description"]').content =
-    'Explore Tele-Helper 1.1.0 for families. AI looks at the phone and checks the web only when unsure. Try English and Japanese practice with feedback in Korean.';
+    'Explore Tele-Helper 1.2.0. Get phone help from family or AI, hear answers in three languages on the device and practise English or Japanese with feedback in Korean.';
+  document.querySelector('meta[property="og:title"]').content = document.title;
+  document.querySelector('meta[property="og:description"]').content = document.querySelector('meta[name="description"]').content;
   for (const item of document.querySelectorAll('[data-en]')) item.textContent = item.dataset.en;
   for (const item of document.querySelectorAll('[data-label-en]')) item.setAttribute('aria-label',item.dataset.labelEn);
   for (const item of document.querySelectorAll('[data-alt-en]')) item.alt = item.dataset.altEn;
@@ -149,8 +151,8 @@ const screens = [
     id: 'settings', icon: 'adjust', name: label('설정', 'Settings'),
     title: label('화면과 AI 제안 시점 바꾸기', 'Adjust the display and AI prompts'),
     steps: [
-      label('라이트·다크·자동을 골라요. 자동은 기본적으로 대구에서 해가 뜨고 지는 시각을 따라요.', 'Choose Light, Dark or Auto. Auto follows sunrise and sunset in Daegu by default.'),
-      label('화면이 어두워질 때까지 기다릴 시간과 글자 크기, 기기 소리, 마이크 증폭을 조절해요. 바꾸면 바로 저장돼요.', 'Set the dimming delay, text size, device volume and microphone gain. Changes are saved immediately.'),
+      label('라이트·다크·자동을 골라요. 자동은 기본적으로 대구의 일출과 일몰을 따라요. 글자 크기, 기기 소리, 마이크 증폭도 조절할 수 있어요.', 'Choose Light, Dark or Auto. Auto follows sunrise and sunset in Daegu by default. Adjust text size, device volume and microphone gain here too.'),
+      label('기본으로 5분 동안 쓰지 않으면 화면이 어두워져요. 처음 누르면 밝기만 돌아와요. 대기 시간은 1~120분으로 바꾸거나 0분으로 끌 수 있어요.', 'The display dims after five idle minutes by default. The first tap restores the brightness. Set the delay to 1–120 minutes or choose 0 to turn dimming off.'),
       label('AI 지원에서 ‘잘 안돼요’로 몇 번 연속 답하면 ‘깊은 사고’를 제안할지 정해요. 기본은 2회예요. 1~10회로 바꾸거나 0회로 제안만 끌 수 있어요.', 'Choose how many times in a row you answer “It didn’t work” before phone help offers Deep thinking. Choose 1–10 replies (default 2), or 0 to turn off suggestions.')
     ],
     related: 'voice', action: label('AI 목소리 설정 열기', 'Explore voice settings')
@@ -161,7 +163,7 @@ const screens = [
     steps: [
       label('처음에는 기기에서 읽어 줘요. 한 줄을 고른 뒤 한국어, 일본어, 영어 듣기를 눌러 보세요.', 'On-device speech is the default. Select a row and preview Korean, Japanese or US English.'),
       label('OpenAI로 읽기를 고르면 읽을 글을 전송하고 요금이 들 수 있어요. 두 방식에서 고른 목소리는 따로 기억해요.', 'OpenAI speech sends the text to OpenAI and may incur charges. Each option remembers its own voice.'),
-      label('예시에서는 속도를 90%, 크기를 80%로 맞췄어요. 가족과 통화하는 소리는 그대로예요.', 'Here the reading speed is 90% and the AI volume is 80%. Call volume stays the same.')
+      label('말하는 속도는 70~130%, 목소리 크기는 0~100%로 조절해요. 예시에서는 속도 90%, 크기 80%예요. 가족과 통화하는 소리는 그대로예요.', 'Adjust the reading speed from 70 to 130% and the AI volume from 0 to 100%. This example uses 90% speed and 80% volume. Call volume stays the same.')
     ],
     related: 'settings', action: label('설정으로 돌아가기', 'Return to Settings')
   },
@@ -283,7 +285,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.1.0&rev=7';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.2.0';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);
@@ -302,7 +304,9 @@ function move(direction) {
 for (const button of document.querySelectorAll('button[data-preview]')) {
   button.addEventListener('click', () => {
     showScreen(button.dataset.preview);
-    tour.querySelector('.example-picker:not([hidden]) [aria-pressed="true"]').focus();
+    const example = tour.querySelector('.example-picker:not([hidden]) [aria-pressed="true"]');
+    const selection = picker.offsetWidth ? picker : index.querySelector('[aria-pressed="true"]');
+    (example ?? selection).focus();
   });
   button.hidden = false;
 }
