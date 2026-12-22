@@ -77,7 +77,8 @@ Google 로그인과 Gmail API 사용 설정은 별도 단계입니다. Gmail API
 | 용도 | 기본 모델 | 단가와 선택 근거 |
 |---|---|---|
 | 음성 인식 | [gpt-transcribe](https://developers.openai.com/api/docs/models/gpt-transcribe) | 녹음 1분당 USD 0.0045. [파일 전사 가이드](https://developers.openai.com/api/docs/guides/speech-to-text)의 현재 권장 모델이며 구형 미니 전사 모델은 2027년 2월 26일 종료 예정 |
-| 읽어 주기 | [gpt-realtime-2.1-mini](https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini) | 출력 음성 100만 토큰당 USD 20. 텍스트 요금 별도. 기존 음성 합성 모델은 [2027년 1월 6일 종료 예정](https://developers.openai.com/api/docs/guides/text-to-speech)이어서 저비용 Realtime 모델로 낭독 |
+| 기기에서 읽기(기본) | [Kitten TTS 2 Mini](https://huggingface.co/KittenML/kitten-tts-2-mini) | 한국어·일본어·미국 영어를 Pi에서 합성합니다. 낭독용 API 요금은 없습니다. 음성 인식과 AI 답변은 별도입니다. |
+| OpenAI로 읽기(선택) | [gpt-realtime-2.1-mini](https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini) | 출력 음성 100만 토큰당 USD 20. 텍스트 요금 별도 |
 | 휴대전화 화면, 대화, 학습, 요약 | [gpt-6-luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | 짧은 문맥의 입력·출력 100만 토큰당 USD 0.10·0.50. 화면 입력, 웹 검색, 구조화 응답을 함께 지원 |
 | 깊은 사고로 요청한 화면 안내, 대화, 학습 | [gpt-6.2-sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) | 짧은 문맥의 입력·출력 100만 토큰당 USD 2·10. 이미지, 웹 검색, 구조화 응답과 스트리밍을 지원 |
 | 웹 검색 | [Responses API web_search](https://developers.openai.com/api/docs/guides/tools-web-search) | 검색 1천 회당 USD 10과 검색 문맥 요금. 한 요청에서 AI 지원과 외국어 연습은 최대 2회, AI 대화는 최대 3회 호출 |
@@ -111,20 +112,39 @@ AI한테 지원받기, AI와 대화하기, AI와 외국어 학습하기에서 **
 - `chat`에는 이미지를 보내지 않습니다. `web_required`로 검색 방식을 고릅니다. 기기는 `chart`에 담긴 같은 단위 수치 2~6개로 막대그래프를 그립니다. 그래프 중복을 줄이기 위해 모델에 문자로 막대나 표를 그리지 말고 핵심 수치와 차이를 짧은 문장으로 설명하도록 요청합니다.
 - `learn`은 영어·일본어, 초급·하·중을 지원합니다. `language`, `level`에는 메뉴 문자열을 넣습니다. `situation`은 학습에서만 여덟 가지 상황 중 하나를 지정합니다. `practice`는 [학습과 실제 회화](#외국어-학습과-실제-회화)를 구분합니다.
 - `summary(mode, messages)`는 첫 10개와 최근 190개 발화를 최대 각 2천 자까지 사용합니다. 기기 이력에는 답변과 함께 AI 지원의 위치 정보와 출처, AI 대화의 그래프와 출처를 저장합니다. 요약 요청에는 표시한 그래프 수치와 단위(`displayed_chart`, `unit`), 출처 제목 최대 5개(`displayed_sources`)를 담고 위치 표시 필드, 출처 주소 필드와 사진은 제외합니다. 후속 질문에는 이전 발화의 본문만 가져옵니다. 요약은 핵심 수치와 해결 여부를 대화에서 확인하도록 지시하고 `title`과 `summary`를 반환합니다. Responses 요청은 `store=false`를 사용합니다. 이는 API 제공자의 모든 데이터가 즉시 삭제된다는 보장이 아닙니다.
-- `speak(text, *, ai_voice=None, ai_speed=100, ai_volume=100)`는 최대 1천 자를 [Realtime WebSocket](https://developers.openai.com/api/docs/guides/realtime-conversations)으로 보내고, 합성이 완료된 24 kHz 모노 PCM16을 ALSA 기본 장치에서 재생합니다. `stop_speaking()`은 수신과 재생을 취소합니다. 생성 음성이라 문구가 달라질 수 있습니다. 화면의 안내도 함께 확인하세요.
+- `speak(text, *, tts_engine="local", ai_voice=None, ai_speed=100, ai_volume=100)`는 최대 1천 자를 읽고 24 kHz 모노 PCM16을 ALSA 기본 장치에서 재생합니다. OpenAI를 선택한 경우에만 [Realtime WebSocket](https://developers.openai.com/api/docs/guides/realtime-conversations)으로 낭독할 텍스트를 보냅니다. `stop_speaking()`은 추론·수신·재생을 중단합니다. 합성 발음이 틀릴 수 있으니 화면의 안내도 함께 확인하세요.
 - `reserve(topic, slot)`은 음성으로 확인한 요청과 한국 시간대를 보냅니다. OAuth 경로는 Gmail 메시지 ID, SMTP 경로는 발송한 메시지의 Message-ID를 반환합니다. 두 값 모두 수신 확인 또는 일정 승인 증빙으로 사용하지 않습니다.
 
 ### AI 목소리 설정
 
-앱은 **설정 → AI 목소리 설정**에서 선택한 값을 SQLite에 저장합니다. 기존 설치에서는 처음 시작할 때 세 항목을 추가합니다. 다음 답변과 미리 듣기에 같은 값을 적용합니다.
+앱은 **설정 → AI 목소리 설정**에서 선택한 값을 SQLite에 바로 저장합니다. 새 설치와 이전 버전에서 업그레이드한 기기는 모두 **기기에서 읽기**로 시작합니다. 기존 OpenAI 음색은 보존합니다. 방식을 바꿔도 이전 답변을 다시 보내지 않습니다.
 
 | 설정 | 값 | 적용 방식 |
 |---|---|---|
-| `ai_voice` | `marin`, `cedar`, `alloy`, `coral`, `ash`, `sage` | 기기에서 고른 [목소리](https://developers.openai.com/api/docs/guides/realtime-conversations#voice-options)를 우선합니다. 아직 고르지 않았으면 이 여섯 가지 중 `TELE_VOICE`에 설정한 음색을 사용합니다. 값이 없거나 지원하지 않는 음색이면 `marin`입니다. |
-| `ai_speed` | 70~130%, 10% 단위, 기본 100% | 100%는 기본 속도입니다. 다른 값은 [세션 설정](https://developers.openai.com/api/reference/resources/realtime/client-events)에서 `session.audio.output.speed`를 0.7~1.3으로 바꿉니다. `session.updated`로 속도가 적용됐음을 확인한 뒤에만 낭독을 요청합니다. |
+| `tts_engine` | `local` 또는 `openai` | 모델 로딩이나 발음 변환 실패 시 글을 남기고 오류를 알립니다. 유료 낭독으로 자동 전환하지 않습니다. |
+| 기기 음색 `local_voice` | `seoyeon`, `minjun`, `jihoon` | 한국어·일본어·영어 순으로 서연/유키/그레이스, 민준/하루토/대니, 지훈/하루토/맥스입니다. 기본은 서연 조합입니다. |
+| OpenAI 음색 `ai_voice` | `marin`, `cedar`, `alloy`, `coral`, `ash`, `sage` | [지원 음색](https://developers.openai.com/api/docs/guides/realtime-conversations#voice-options) 중 기본은 마린입니다. `TELE_VOICE`는 선택한 방식에 맞고 저장한 음색이 없을 때만 사용합니다. |
+| `ai_speed` | 70~130%, 10% 단위, 기본 100% | 기기 모델 입력 또는 [OpenAI 세션 설정](https://developers.openai.com/api/reference/resources/realtime/client-events)에 0.7~1.3으로 전달합니다. OpenAI에서 속도를 변경하면 적용 응답을 확인한 뒤 낭독합니다. |
 | `ai_volume` | 0~100%, 10% 단위, 기본 100% | 기기에서 낭독 신호의 진폭에 설정 비율을 곱합니다. 0%이면 답변을 화면에만 표시하고 합성 요청을 생략합니다. 마이크 증폭, 시스템 볼륨과 통화 소리는 바뀌지 않습니다. |
 
-`voice_sample` 동작은 설정 화면에서만 받습니다. **목소리 미리 듣기**를 누르면 지정된 한국어 한 문장을 읽고 대화 이력에는 남기지 않습니다. 기기 소리 또는 AI 목소리 크기가 0%일 때는 미리 듣기를 막습니다. 실제 음성 모드에서는 미리 듣기도 과금됩니다. 모의 음성 모드에서는 합성 요청과 스피커 재생 없이 메모리의 시험 신호로 길이와 크기만 점검합니다.
+`Store.preferences()`의 `ai_voice`는 현재 방식에 해당하는 음색입니다. `voice_sample` 동작은 설정 화면에서만 받습니다. 기기 모드에서는 `language`를 `ko`, `ja`, `en`으로 지정하고 OpenAI 버튼은 한국어로 미리 듣습니다. 두 방식 모두 이력에 남기지 않습니다. 기기 소리나 AI 목소리가 0%이면 미리 듣기를 막습니다. 실제 OpenAI 미리 듣기도 과금 대상입니다.
+
+모의 오디오 또는 오프라인 모드에서는 실제 재생과 OpenAI 음성 요청이 없습니다. 이때 `TELE_LOCAL_AUDIO_TEST=1`이면 기기 낭독에 한해 실제 모델 합성을 실행해 메모리에서 확인합니다. 그 외에는 시험 신호로 동작을 확인합니다.
+
+#### 기기 합성 설치와 점검
+
+`deploy/dependencies.sh`로 eSpeak NG와 빌드 도구를 설치합니다. `deploy/install.sh`가 `deploy/local-tts.sh`를 실행해 시스템 패키지를 사용하는 `.venv-tts`를 만들고 [고정 모델과 고지](licenses.md#기기-내-음성-합성)를 `models/kitten-2-mini`에 설치합니다. 세 언어의 합성 확인 후 systemd 사용자 서비스에 `local-tts.conf`를 적용합니다. 유지보수 서비스는 그대로 둡니다.
+
+최종 답변을 줄과 문자 종류별로 나누고, 한국어는 eSpeak NG, 일본어는 Misaki와 UniDic, 영어는 미국식 CMU 발음 사전을 사용합니다. 영어 사전에 없는 단어와 숫자는 eSpeak NG의 `en-us`로 읽습니다. 한글 문장에 들어가는 일부 기기 용어와 시간 표현을 읽기 쉽게 바꿉니다. 화면의 후리가나와 별개로 처리하며 원래 답변을 바꾸지 않습니다. 고유명사, 단독 숫자, 여러 언어가 섞인 약어는 의도와 다르게 읽을 수 있습니다.
+
+INT8 모델은 첫 요청에 한 번 불러옵니다. CPU 스레드는 3개이고 합성 단위는 최대 130개 발음 기호입니다. 음색별 크기 편차를 줄이고 사용자 음량을 적용합니다. 현재 문장을 재생하는 동안 다음 문장을 준비합니다. 새 녹음이나 화면 이동 시 남은 낭독을 취소합니다.
+
+아래 명령은 API 키 없이 공개 예문만 합성합니다. `--save`에는 아직 없는 폴더를 지정합니다. WAV 파일과 생성 시간, 음성 길이, 두 값의 비율(RTF), 신호 크기(RMS)를 저장합니다. 출력 폴더를 생략하면 파일로 저장하지 않습니다.
+
+```sh
+cd ~/tele
+.venv-tts/bin/python -m checks.local_tts --full --save ~/tele-qa/voice-samples
+```
 
 ### 휴대전화 지원의 조건부 검색
 
@@ -228,7 +248,7 @@ AI한테 지원받기, AI와 대화하기, AI와 외국어 학습하기에서 **
 - `progress(text)`는 작업 스레드에서 호출되며, 매번 지금까지 작성한 **문구 전체**를 받습니다. 첫 문구가 도착하면 대기 표시를 멈추고 `partial` 신호로 같은 말풍선의 글을 교체합니다. 이전 문구에 덧붙이면 글이 중복됩니다.
 - [스트리밍 이벤트](https://developers.openai.com/api/reference/resources/responses/streaming-events) 중 최종 답변 메시지의 `text` 문자열만 표시합니다. 분리된 한글 바이트와 따옴표 이스케이프는 온전히 도착하면 반영합니다. 추론 과정, 도구 호출, 구조화 응답의 필드명은 표시하지 않습니다.
 - 웹 검색이 시작되면 완료된 검색 항목에서 HTTPS 출처를 하나 이상 확인할 때까지 기다립니다. 괄호 속 인용이 여러 조각으로 나뉘거나 출처가 여럿이면 닫는 괄호까지 기다려 링크를 한꺼번에 걷어 냅니다. AI 대화에서는 최종 인용 주석에만 출처가 있으면 문구 전체가 한 번에 표시될 수 있습니다. AI 지원은 최종 응답에서도 현재 검색의 출처를 다시 확인합니다.
-- `response.completed`에서 상태, 문구의 일치 여부, 필수 필드와 출처를 확인합니다. 최종 `reply`를 받아야 음성 합성을 시작하고 격자 위치, 그래프와 출처를 표시하며 답변을 대화 기록에 추가합니다. 음성은 합성이 끝난 뒤 재생합니다.
+- `response.completed`에서 상태, 문구의 일치 여부, 필수 필드와 출처를 확인합니다. 최종 `reply`를 받아야 음성 합성을 시작하고 격자 위치, 그래프와 출처를 표시하며 답변을 대화 기록에 추가합니다. 기기 합성은 준비된 문장부터, OpenAI 합성은 전체 수신 후 재생합니다.
 - 연결이 끊어지거나 검증에 실패하면 `ServiceError`가 발생하고 미완성 말풍선이 사라집니다. 다른 메뉴로 이동하면 이전 세션의 결과를 무시하며 다음 문구가 도착했을 때 콜백에서 연결을 닫습니다. 이미 요청한 분량은 과금될 수 있습니다.
 
 ## 장치가 없을 때

@@ -246,13 +246,13 @@ class AudioTest(unittest.TestCase):
             json.dumps({"type": "response.done", "response": {"status": "completed"}}),
         ]
         with patch.dict(sys.modules, websocket=transport):
-            voice.speak("여기예요.")
+            voice.speak("여기예요.", tts_engine="openai")
             self.assertIn("gpt-realtime-2.1-mini", transport.create_connection.call_args.args[0])
             msg = json.loads(connection.send.call_args.args[0])
             self.assertEqual(msg["response"]["audio"]["output"]["format"]["rate"], 24000)
             process.return_value.communicate.assert_called_once_with(b"\x00\x01", timeout=130)
             connection.recv.side_effect = lambda: voice.stop_speaking()
-            voice.speak("중단")
+            voice.speak("중단", tts_engine="openai")
             connection.shutdown.assert_called_once()
             process.assert_called_once()
 

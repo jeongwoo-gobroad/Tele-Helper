@@ -159,9 +159,9 @@ const screens = [
     id: 'voice', icon: 'sound', name: label('AI 목소리 설정', 'AI voice'),
     title: label('천천히, 듣기 좋은 크기로', 'Listen at your own pace'),
     steps: [
-      label('여섯 가지 목소리 중 하나를 골라 ‘목소리 미리 듣기’로 들어 보세요.', 'Select one of six voices and use Preview to hear a sample on the device.'),
-      label('예시에서는 기본 속도보다 조금 느리게 90%로, 목소리 크기는 80%로 맞췄어요.', 'This example uses a slightly slower speed of 90% and a voice volume of 80%.'),
-      label('AI 음성만 바뀌어서 가족과 통화하는 소리는 그대로예요.', 'These controls change the AI voice independently of the call volume.')
+      label('처음에는 기기에서 읽어 줘요. 한 줄을 고른 뒤 한국어, 일본어, 영어 듣기를 눌러 보세요.', 'On-device speech is the default. Select a row and preview Korean, Japanese or US English.'),
+      label('OpenAI로 읽기를 고르면 읽을 글을 전송하고 요금이 들 수 있어요. 두 방식에서 고른 목소리는 따로 기억해요.', 'OpenAI speech sends the text to OpenAI and may incur charges. Each option remembers its own voice.'),
+      label('예시에서는 속도를 90%, 크기를 80%로 맞췄어요. 가족과 통화하는 소리는 그대로예요.', 'Here the reading speed is 90% and the AI volume is 80%. Call volume stays the same.')
     ],
     related: 'settings', action: label('설정으로 돌아가기', 'Return to Settings')
   },
@@ -283,7 +283,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.1.0&rev=6';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.1.0&rev=7';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);

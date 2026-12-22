@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QSizePoli
 
 from ..helper import with_particle
 from ..solar import DAEGU, coordinates, daylight
-from ..store import DEFAULTS, LIMITS, VOICES
+from ..store import DEFAULTS, LIMITS, LOCAL_VOICES, VOICES
 from .icons import flag
 from .widgets import (
     BLUE, CENTER, INK, LEFT, RED, SUBTLE, TEAL,
@@ -34,6 +34,13 @@ PRACTICES = {
 VOICE_LABELS = {
     "marin": "마린", "cedar": "시더", "alloy": "앨로이",
     "coral": "코럴", "ash": "애시", "sage": "세이지",
+}
+
+SAMPLE_LANGUAGES = (("ko", "한국어"), ("ja", "일본어"), ("en", "미국 영어"))
+LOCAL_LABELS = {
+    "seoyeon": ("서연", "유키", "그레이스"),
+    "minjun": ("민준", "하루토", "대니"),
+    "jihoon": ("지훈", "하루토", "맥스"),
 }
 
 
@@ -816,19 +823,106 @@ class Window(QWidget):
     def _voice_settings(self):
         t, p = self.theme, self.p
         self.step = "ai_voice"
-        self._shell("AI 목소리 설정", "AI 음성에만 적용되고 바로 저장돼요.")
-        self.body.setSpacing(p(14))
+        self._shell("AI 목소리 설정")
+        self.body.setSpacing(p(10))
         self.values = {}
-        self._setting_row("ai_speed", "말하는 속도")
-        self._setting_row("ai_volume", "목소리 크기")
+        self.choices = []
+        self.samples = []
+        self.engines = {}
+        selected = "openai" if self.prefs.get("tts_engine") == "openai" else "local"
+        engines = row(gap=p(14))
+        notice = "OpenAI로 읽으면 글이 전송돼요. 요금이 들 수 있어요."
+        for engine, label in (("local", "기기에서 읽기"), ("openai", "OpenAI로 읽기")):
+            active = selected == engine
+            button = t.button(label, partial(self._choose_engine, engine), name="tts-" + engine,
+                              tone="primary" if active else "soft", image="check" if active else "",
+                              width=320, height=80)
+            if engine == "openai":
+                button.setAccessibleDescription(notice)
+            button.setCheckable(True)
+            button.setAutoExclusive(True)
+            button.setChecked(active)
+            self.engines[engine] = button
+            engines.addWidget(button, 1)
+        self.body.addLayout(engines)
+        self.body.addWidget(t.label(notice, 22, SUBTLE))
+
+        adjustments = t.panel()
+        group = column(adjustments, p(16), p(12))
+        self._setting_row("ai_speed", "말하는 속도", group)
+        self._setting_row("ai_volume", "목소리 크기", group)
+        self.body.addWidget(adjustments)
+        voices = LOCAL_VOICES if selected == "local" else VOICES
+        current = self.prefs["ai_voice"] if self.prefs["ai_voice"] in voices else voices[0]
+        if selected == "local":
+            self._local_voices(current)
+        else:
+            self._online_voices(current)
+        self.body.addWidget(t.button("설정으로 돌아가기", self._back, name="voice-done"))
+        self._sync_sample()
+
+    def _choose_engine(self, engine):
+        current = "openai" if self.prefs.get("tts_engine") == "openai" else "local"
+        if not self.busy and engine != current:
+            # 저장에 실패해도 실제 읽기 방식과 선택 표시가 어긋나지 않게 해요.
+            self.engines[current].setChecked(True)
+            self.backend.action("settings", {"tts_engine": engine})
+
+    def _local_voices(self, current):
+        t, p = self.theme, self.p
         panel = t.panel()
-        body = column(panel, p(22), p(14))
+        body = column(panel, p(18), p(10))
+        headings = row()
+        headings.setContentsMargins(p(46), 0, p(12), 0)
+        for _, label in SAMPLE_LANGUAGES:
+            headings.addWidget(t.label(label, 24, SUBTLE, True, CENTER, False), 1)
+        body.addLayout(headings)
+        for voice in LOCAL_VOICES:
+            selected = voice == current
+            button = t.button("", lambda v=voice: self.backend.action("settings", {"ai_voice": v}),
+                              name="voice-" + voice, height=86)
+            button.setProperty("choice", True)
+            button.setCheckable(True)
+            button.setAutoExclusive(True)
+            button.setChecked(selected)
+            labels = LOCAL_LABELS[voice]
+            button.setAccessibleName(", ".join(
+                f"{language} {name}" for (_, language), name in zip(SAMPLE_LANGUAGES, labels)
+            ))
+            line = row(button)
+            line.setContentsMargins(p(12), 0, p(12), 0)
+            if selected:
+                line.addWidget(t.glyph("check", 34))
+            else:
+                line.addSpacing(p(34))
+            for name in labels:
+                line.addWidget(t.label(name, 28, BLUE if selected else INK, True, CENTER, False), 1)
+            for child in button.findChildren(QWidget):
+                child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            body.addWidget(button)
+            self.choices.append(button)
+        self.body.addWidget(panel)
+        self.body.addStretch()
+        self._status()
+        previews = row(gap=p(14))
+        for code, label in SAMPLE_LANGUAGES:
+            title = "영어 듣기" if code == "en" else label + " 듣기"
+            button = t.button(title, partial(self._play_sample, code), image="voice",
+                              name="voice-sample-" + code, tone="primary", height=92, width=208)
+            button.setAccessibleName(label + " 미리 듣기")
+            previews.addWidget(button, 1)
+            self.samples.append(button)
+        self.body.addLayout(previews)
+
+    def _online_voices(self, current):
+        t, p = self.theme, self.p
+        panel = t.panel()
+        body = column(panel, p(18), p(10))
         body.addWidget(t.label("목소리 고르기", 28, INK, True))
         grid = QGridLayout()
-        grid.setSpacing(p(14))
-        self.choices = []
+        grid.setSpacing(p(10))
         for i, voice in enumerate(VOICES):
-            selected = self.prefs["ai_voice"] == voice
+            selected = voice == current
             button = t.button(
                 VOICE_LABELS[voice], lambda v=voice: self.backend.action("settings", {"ai_voice": v}),
                 name="voice-" + voice,
@@ -847,25 +941,28 @@ class Window(QWidget):
         self.sample = t.button("목소리 미리 듣기", self._play_sample, image="voice",
                                name="voice-sample", tone="primary", height=92)
         self.body.addWidget(self.sample)
-        self.body.addWidget(t.button("설정으로 돌아가기", self._back, name="voice-done"))
-        self._sync_sample()
+        self.samples.append(self.sample)
 
-    def _play_sample(self):
+    def _play_sample(self, language=None):
         if not self.busy:
             self.busy = True
             self._sync_sample()
-            self.backend.action("voice_sample", {})
+            self.backend.action("voice_sample", {"language": language} if language else {})
 
     def _sync_sample(self):
         self._show_values()
-        for button in self.choices:
+        for button in (*self.engines.values(), *self.choices):
             button.setEnabled(not self.busy)
         audible = self.prefs["volume"] > 0 and self.prefs["ai_volume"] > 0
-        self.sample.setEnabled(audible and not self.busy)
+        for button in self.samples:
+            button.setEnabled(audible and not self.busy)
         if not self.prefs["volume"]:
             self._message("듣고 싶으면 설정에서 기기 소리를 높여 주세요.")
         elif not self.prefs["ai_volume"]:
             self._message("목소리 크기를 높이면 AI가 답을 읽어 줘요.")
+        elif not self.status.text():
+            self._message("목소리를 고르면 바로 저장돼요." if self.prefs.get("tts_engine") == "openai"
+                          else "한 줄을 고르면 세 언어의 목소리가 저장돼요.")
 
     def _choose_theme(self, mode):
         if self.prefs["theme"] != mode:
@@ -947,7 +1044,7 @@ class Window(QWidget):
             self._apply_theme(korean_time())
             if self.mode == "settings":
                 if self.step == "ai_voice":
-                    if changed & {"ai_voice", "font"}:
+                    if changed & {"tts_engine", "ai_voice", "font"}:
                         self._voice_settings()
                     else:
                         self._message("")

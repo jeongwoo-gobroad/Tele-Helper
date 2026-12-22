@@ -138,7 +138,7 @@ class Controller(QObject):
 
     def _speak(self, text, *, sample=False):
         generation = self.generation
-        options = {key: self.preferences[key] for key in ("ai_voice", "ai_speed", "ai_volume")}
+        options = {key: self.preferences[key] for key in ("tts_engine", "ai_voice", "ai_speed", "ai_volume")}
 
         def play():
             if self.generation != generation:
@@ -146,6 +146,9 @@ class Controller(QObject):
             self.services.speak(text, **options)
             if sample:
                 message = "모의 입력 중이라 소리가 나지 않아요." if self.services.mock else "미리 듣기를 마쳤어요."
+                if (self.services.mock and options["tts_engine"] == "local"
+                        and self.services.env.get("TELE_LOCAL_AUDIO_TEST") == "1"):
+                    message = "목소리를 만들었어요. 모의 모드라 소리는 나지 않아요."
                 return {"text": message, "busy": False}
 
         if sample:
@@ -412,9 +415,14 @@ class Controller(QObject):
             elif name == "reserve" and self.mode == "reserve":
                 self._book(data)
             elif name == "voice_sample" and self.mode == "settings":
-                self._speak("안녕하세요. 이 목소리로 안내해 드릴게요.", sample=True)
+                samples = {"ja": "こんにちは。一緒に日本語で話しましょう。",
+                           "en": "Hello! Let's practice English together."}
+                self._speak(samples.get(data.get("language"), "안녕하세요. 이 목소리로 안내해 드릴게요."), sample=True)
             elif name == "settings":
                 before = self.preferences
+                if "tts_engine" in data and (self.mode != "settings" or
+                        (self.sample_job and not self.sample_job.done())):
+                    return
                 self.preferences = self.db.update(data)
                 self.changed.emit("settings", self.preferences)
                 if not self.services.mock and any(

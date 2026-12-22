@@ -38,6 +38,8 @@ class PreferenceTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "history.db"
             store = Store(path, default_voice="cedar")
+            self.assertEqual(store.preferences()["tts_engine"], "local")
+            store.update({"tts_engine": "openai"})
             self.assertEqual(store.preferences()["ai_voice"], "cedar")
             settings = store.update({"ai_speed": 63, "ai_volume": 108, "theme": "dark"})
             self.assertEqual(settings["ai_speed"], 70)

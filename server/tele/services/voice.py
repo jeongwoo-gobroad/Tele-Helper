@@ -11,10 +11,10 @@ import tempfile
 import threading
 import time
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 
 from .common import ServiceError, api_key, openai
-
 
 _MIC_ERROR = "마이크를 사용할 수 없어요. 연결을 확인해 주세요."
 _AUDIO_ERROR = "지금 음성을 들려드릴 수 없어요. 화면의 글을 읽어 주세요."
@@ -133,10 +133,12 @@ class Voice:
         self._recorder = self._stream = None
         self._player = self._connection = None
         self._cancelled = threading.Event()
+        self._local = self._synthesizing = None
 
     @property
     def audio_active(self) -> bool:
-        return self._recording or self._connection is not None or self._player is not None
+        return (self._recording or self._connection is not None or self._player is not None
+                or self._synthesizing is not None)
 
     def start_recording(self) -> None:
         self.stop_speaking()
@@ -213,6 +215,8 @@ class Voice:
     def stop_speaking(self) -> None:
         with self._lock:
             self._cancelled.set()
+            if self._local is not None:
+                self._local.cancel()
             if self._player and self._player.poll() is None:
                 self._player.terminate()
             if self._connection:
@@ -221,23 +225,35 @@ class Voice:
                 except OSError:
                     pass
 
-    def speak(self, text: str, *, ai_voice: str | None = None,
+    def speak(self, text: str, *, tts_engine: str = "local", ai_voice: str | None = None,
               ai_speed: int = 100, ai_volume: int = 100) -> None:
         if not text.strip():
             return
         self.stop_speaking()
         if ai_speed not in range(70, 131, 10) or ai_volume not in range(0, 101, 10):
             raise ServiceError("AI 목소리 설정을 확인해 주세요.")
+        if tts_engine not in ("local", "openai"):
+            raise ServiceError("목소리 설정을 확인해 주세요.")
         voice = ai_voice or self.env.get("TELE_VOICE") or "marin"
         with self._lock:
             if self._recording or not ai_volume:
                 return
-            if self.mock:
+            if self.mock and (tts_engine == "openai" or self.env.get("TELE_LOCAL_AUDIO_TEST") != "1"):
                 length = round(len(_TONE) / 2 * 100 / ai_speed) * 2
                 self.last_pcm = _scale_pcm((_TONE * 2)[:length], ai_volume)
                 self.last_spoken = text
                 return
             cancelled = self._cancelled = threading.Event()
+            if tts_engine == "local":
+                self._synthesizing = cancelled
+        if tts_engine == "local":
+            try:
+                self._speak_local(text[:1000], voice, ai_speed, ai_volume, cancelled)
+            finally:
+                with self._lock:
+                    if self._synthesizing is cancelled:
+                        self._synthesizing = None
+            return
         connection = _connect(api_key(self.env), "gpt-realtime-2.1-mini")
         try:
             with self._lock:
@@ -250,6 +266,47 @@ class Voice:
                 if self._connection is connection:
                     self._connection = None
             connection.close(timeout=1)
+        self._play(pcm, ai_volume, cancelled)
+
+    def _speak_local(self, text, voice, speed, volume, cancelled):
+        try:
+            from .local_tts import PRESETS, SAMPLE_RATE, LocalSpeech
+
+            if self._local is None:
+                self._local = LocalSpeech()
+            if voice not in PRESETS:
+                voice = "seoyeon"
+            remaining = SAMPLE_RATE * 2 * 120
+            sample = bytearray()
+            previous = None
+            # 한 문장을 재생하는 동안 다음 문장 하나만 준비해요.
+            with ThreadPoolExecutor(max_workers=1) as playback:
+                for pcm in self._local.synthesize(text, voice, speed, cancelled):
+                    if previous is not None:
+                        previous.result()
+                    if cancelled.is_set():
+                        return
+                    remaining -= len(pcm)
+                    if not pcm or remaining < 0:
+                        raise ServiceError(_AUDIO_ERROR)
+                    if self.mock:
+                        sample.extend(_scale_pcm(pcm, volume))
+                    else:
+                        previous = playback.submit(self._play, pcm, volume, cancelled)
+                if previous is not None:
+                    previous.result()
+                elif not sample:
+                    raise ServiceError(_AUDIO_ERROR)
+            if self.mock and not cancelled.is_set():
+                self.last_pcm = bytes(sample)
+                self.last_spoken = text
+        except Exception as exc:
+            if not cancelled.is_set():
+                if isinstance(exc, ServiceError):
+                    raise
+                raise ServiceError("기기에서 목소리를 만들 수 없어요. 화면의 글을 읽어 주세요.") from None
+
+    def _play(self, pcm, ai_volume, cancelled):
         if cancelled.is_set():
             return
         player = None

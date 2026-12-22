@@ -64,6 +64,12 @@
 - 3D 기능을 지원하지 않으면 원본의 `preview/assembled.png`를 표시합니다. 이 그림에는 두 화면 모두 설계 단계의 예시가 들어 있습니다. 실제 작동 사진은 포함하지 않았습니다.
 - 모델 개정 시 `sites/tele-advisor/dist/viewer.js`의 `shapes` 배열과 조립 렌더링을 함께 갱신합니다. 배열의 객체 순서, `display` 식별자, 전면 화면의 크기와 위치가 바뀌면 [뷰어](assets/cad.js)의 화면 매핑과 각 시점을 확인합니다. 카메라나 거치대가 바뀌면 [모의 입력](../server/tele/vision.py)도 새 설계값에 맞춥니다.
 
+## Speech and cooling
+
+The device defaults to on-device speech. On the tested 8 GB Pi 5, the three language packs and model directory used about 92 MiB and the Python environment used another 344 MiB. The model uses three CPU threads. Leave room for airflow and check cooling with the enclosure fitted. In a back-to-back [synthesis check](verification.md#기기-낭독과-openai-전환), the Pi briefly reported a soft temperature limit.
+
+Check `arecord -l`, `aplay -l` and `wpctl status` before turning off mock audio. A dummy sink can accept audio without producing sound. With the microphone and output connected, set `TELE_MOCK_AUDIO=0` and `TELE_OFFLINE=0`, restart the touchscreen service and try each language at low volume. Verify speech intelligibility at a normal listening distance and that recording stops playback.
+
 ## Camera setup
 
 Put the phone in the rear dock facing the camera on the back of the front display. Reach in from the side to tap the phone. The Astra design assumes a portrait 7-inch Touch Display 2 and a standard Camera Module 3. The 83 × 168 × 12 mm reference phone sits about 163.57 mm from the lens. The nominal field is 122.31 × 212.45 mm.

@@ -40,7 +40,7 @@ AI는 [누를 곳](docs/ui.md#누를-곳-확인하기)을 테두리가 있는 �
 
 검색한 답변 아래의 사이트 이름을 확인하고 **QR코드 표시하기**를 누르면 휴대전화로 원문을 열 수 있습니다. 지원 중에는 코드가 크게 열립니다. **QR코드 접기**나 **뒤로**를 누르면 보던 단계로 돌아갑니다. 지원 이력에는 안내한 위치, 대화의 그래프, 웹 출처와 완료한 회화 리뷰가 남습니다.
 
-**설정 → AI 목소리 설정**에서 여섯 가지 목소리를 선택하고 말하는 속도(70~130%)와 AI 음량(0~100%)을 기기 소리와 별도로 조절할 수 있습니다. 소리를 들으려면 오디오 장치를 연결하고 모의 음성을 해제해야 합니다.
+**설정 → AI 목소리 설정**의 기본값은 **기기에서 읽기**입니다. 한국어·일본어·미국 영어를 한 줄로 골라 각 언어를 미리 들어 보세요. **OpenAI로 읽기**를 선택하면 여섯 가지 음색을 쓸 수 있고, 낭독할 글이 전송되며 비용이 발생할 수 있습니다. 두 방식의 목소리는 따로 기억합니다. 읽기 속도(70~130%)와 AI 음량(0~100%)은 공통입니다. 기기에서 합성에 실패해도 자동으로 유료 낭독을 요청하지 않습니다. 음성 인식과 AI 답변에는 기존 온라인 설정이 적용됩니다.
 
 **소유자 유지보수**는 [등록한 PC 또는 Mac](client/maintenance/README.md)에서 기기가 켜져 있고 인터넷에 연결된 동안 사용할 수 있습니다. 통화나 화면 공유를 시작할 필요가 없습니다. 헬퍼의 SSH 메뉴에서 최대 3분간 유효한 일회용 터널 비밀번호를 발급받고, 표시된 명령을 실행한 뒤 기존 SSH 계정으로 인증합니다.
 
@@ -67,6 +67,7 @@ sh deploy/install.sh
 
 - **부모님 화면에 표시할 이름**은 기기의 `~/tele/.env`에서 `TELE_HELPER_NAME=가족`의 값을 바꿔 지정합니다. 한글이나 영문으로 1~6자를 쓰고 `systemctl --user restart tele-helper`를 실행하세요. [표시 범위와 기본값](docs/services.md#가족-이름-설정)을 확인하세요.
 - 설치 스크립트는 MIT로 표시된 [LibreYOLO YOLO9 Tiny](https://huggingface.co/LibreYOLO/libreyolo-web)를 고정된 버전에서 내려받고 SHA-256을 확인합니다. OpenCV DNN이 Pi에서 실행합니다. 가중치는 저장소에 포함하지 않습니다.
+- 설치 중 [Kitten TTS 2 Mini](https://huggingface.co/KittenML/kitten-tts-2-mini)와 세 언어의 음색·사전을 내려받고 무결성과 실제 합성을 확인합니다. 기존 설치도 소스 갱신 후 위의 두 설치 스크립트를 실행하세요. [모델 사용 조건](docs/licenses.md#기기-내-음성-합성)과 [음성 검사](docs/services.md#ai-목소리-설정)를 확인하세요. 모의 음성에서 `TELE_LOCAL_AUDIO_TEST=1`이면 소리 없이 기기 합성을 실행합니다.
 - `~/.config/autostart/tele-helper.desktop`이 그래픽 세션 로그인 후 사용자 서비스 `tele-helper.service`를 시작합니다. 독립적으로 `enable`할 필요가 없습니다. `systemctl --user status tele-helper`로 확인합니다. 디스플레이 기본 방향은 [하드웨어 안내](docs/hardware.md)에 맞춥니다.
 - 터치 화면에서 시스템을 종료하려면 `sudo sh deploy/poweroff.sh`를 실행합니다. 현재 사용자의 `/usr/bin/systemctl poweroff` 한 명령만 암호 입력 없이 실행하도록 설정합니다. 권한은 `/etc/sudoers.d/tele-helper-poweroff`에 있습니다.
 - 설치 예제는 모의 카메라·음성, 오프라인 AI 응답으로 시작합니다. 실제 서비스는 `~/tele/.env`에 `OPENAI_API_KEY`, `TELE_SITE`, `TELE_DEVICE_TOKEN`을 설정하고 `TELE_OFFLINE=0`으로 전환합니다. 실제 장치를 연결한 후 `TELE_MOCK_CAMERA=0`, `TELE_MOCK_AUDIO=0`을 각각 적용합니다. 변경한 뒤 `systemctl --user restart tele-helper`를 실행합니다.

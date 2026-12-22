@@ -31,7 +31,7 @@ For English or Japanese, **학습** offers eight situations with a Korean meanin
 
 When a search provides sources, check the site name under the answer, then tap **QR코드 표시하기** to scan the code with a phone. During guidance, **QR코드 접기** or Back returns to the same step. Local history retains sources, the location indicated during guidance, charts for chat and completed conversation reviews.
 
-Set **AI 목소리 설정** to preview six voices and change reading speed (70–130%) and AI volume (0–100%) independently of call volume. The production device needs working audio hardware to hear previews.
+In **설정 → AI 목소리 설정**, **기기에서 읽기** (on device) is the default. Choose a row and preview Korean, Japanese or US English. **OpenAI로 읽기** offers six voices and sends the text to OpenAI for potentially billable synthesis. The app remembers the voice for each engine separately. Both use the same reading speed (70–130%) and AI volume (0–100%). Local failures never trigger a paid fallback. Speech recognition and AI answers still follow the online settings.
 
 ## Owner maintenance
 
@@ -59,6 +59,8 @@ sh deploy/install.sh
 Set `TELE_HELPER_NAME=가족` in the Pi’s private `~/tele/.env`. Replace the value with a short name (1–6 Korean or Latin letters, including internal spaces). Run `systemctl --user restart tele-helper`. The Pi uses this name in family support, booking emails and history. Missing or invalid names default to 가족 (family). Public screenshots always use 가족. Login and SSH accounts stay separate.
 
 The installer downloads pinned [LibreYOLO YOLO9 Tiny](https://huggingface.co/LibreYOLO/libreyolo-web) weights, checks their SHA-256 digest and installs the desktop entry. On graphical login it starts the systemd user unit. Check with `systemctl --user status tele-helper`. The unit does not need a separate enable step.
+
+The same scripts install [Kitten TTS 2 Mini](https://huggingface.co/KittenML/kitten-tts-2-mini) in a separate Python environment, verify the model and voices by SHA-256 and synthesize three test phrases. Run both installation scripts after upgrading an existing device. See the [license notes](docs/licenses.md#기기-내-음성-합성). With mock audio and `TELE_LOCAL_AUDIO_TEST=1`, local synthesis runs in memory without speaker playback. To save public samples in a new private directory, run `.venv-tts/bin/python -m checks.local_tts --full --save ~/tele-qa/voice-samples` from `~/tele`.
 
 For touchscreen shutdown, `sudo sh deploy/poweroff.sh` authorizes the current account to run the exact command `/usr/bin/systemctl poweroff` without a password. Review `/etc/sudoers.d/tele-helper-poweroff` before deploying a shared device.
 

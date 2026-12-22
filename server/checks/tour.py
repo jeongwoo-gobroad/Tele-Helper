@@ -23,7 +23,7 @@ class Demo(QObject):
     frame = pyqtSignal(object)
     mock = True
     helper_name = "가족"
-    preferences = {**DEFAULTS, "ai_voice": "cedar", "ai_volume": 80, "ai_speed": 90}
+    preferences = {**DEFAULTS, "ai_voice": "seoyeon", "ai_volume": 80, "ai_speed": 90}
 
     def action(self, name, data):
         if name in ("reserve", "shutdown"):

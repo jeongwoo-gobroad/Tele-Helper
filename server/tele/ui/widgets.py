@@ -139,7 +139,7 @@ class Style:
                                        border-color:{c['disabledBg']}; }}
             """
         rules += f"""
-            QPushButton[practice="true"]:checked {{
+            QPushButton[choice="true"]:checked {{
                 background:{c['pale']}; border:{self.px(3)}px solid {c[BLUE]};
             }}
         """
@@ -229,7 +229,7 @@ class Style:
 
 def practice_button(style, name, title, hint, selected, callback):
     button = style.button("", callback, height=150, name=name)
-    button.setProperty("practice", True)
+    button.setProperty("choice", True)
     button.setCheckable(True)
     button.setAutoExclusive(True)
     button.setAccessibleName(title)

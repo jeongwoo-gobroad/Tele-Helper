@@ -4,6 +4,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-tts/
 .pytest_cache/
 .env
 .env.*

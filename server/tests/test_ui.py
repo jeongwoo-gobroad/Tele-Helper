@@ -848,6 +848,7 @@ class WindowTest(unittest.TestCase):
     def test_ai_voice_settings_fit_and_keep_system_sound(self):
         self.tap("settings")
         self.tap("ai-voice")
+        self.tap("tts-openai")
         self.w._tick()
         for voice in VOICES:
             self.tap("voice-" + voice)
@@ -885,6 +886,7 @@ class WindowTest(unittest.TestCase):
     def test_voice_sample_busy_muted_and_navigation(self):
         self.tap("settings")
         self.tap("ai-voice")
+        self.tap("tts-openai")
         self.backend.changed.emit("settings", {"ai_volume": 0})
         self.assertFalse(self.w.sample.isEnabled())
         self.tap("ai_volume-plus")

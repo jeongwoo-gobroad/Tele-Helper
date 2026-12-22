@@ -108,7 +108,7 @@ class ModelRequests(unittest.TestCase):
         ]
         ws = SimpleNamespace(create_connection=Mock(return_value=connection), WebSocketException=OSError)
         with patch.dict(sys.modules, websocket=ws), self.assertRaises(ServiceError):
-            self.service.speak("확인해 주세요.")
+            self.service.speak("확인해 주세요.", tts_engine="openai")
         self.send.assert_not_called()
         self.assertEqual(ws.create_connection.call_args.args[0],
                          "wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini")

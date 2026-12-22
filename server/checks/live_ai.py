@@ -231,7 +231,7 @@ def speak_and_transcribe(svc, audit, sentence, language, pattern):
         patch("tele.services.voice.subprocess.Popen") as audio,
     ):
         audio.return_value.returncode = 0
-        svc.speak(sentence)
+        svc.speak(sentence, tts_engine="openai")
         args = audio.call_args.args[0]
         if args[0] != "aplay" or args[-1] != "24000":
             raise RuntimeError

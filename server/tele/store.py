@@ -7,9 +7,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 VOICES = ("marin", "cedar", "alloy", "coral", "ash", "sage")
+LOCAL_VOICES = ("seoyeon", "minjun", "jihoon")
 DEFAULTS = {
     "font": 100, "volume": 70, "gain": 100, "theme": "light", "idle_minutes": 5,
-    "ai_speed": 100, "ai_volume": 100, "ai_voice": "marin", "deep_after": 2,
+    "tts_engine": "local", "ai_speed": 100, "ai_volume": 100, "ai_voice": "seoyeon", "deep_after": 2,
 }
 LIMITS = {
     "font": (90, 120), "volume": (0, 100), "gain": (0, 150), "idle_minutes": (0, 120),
@@ -21,7 +22,7 @@ class Store:
     def __init__(self, path: Path, *, default_voice=None):
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.path = path
-        self.default_voice = default_voice if default_voice in VOICES else DEFAULTS["ai_voice"]
+        self.default_voice = default_voice
         with closing(sqlite3.connect(path)) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS history (
@@ -44,6 +45,10 @@ class Store:
                 db.execute("ALTER TABLE settings ADD COLUMN ai_volume INTEGER NOT NULL DEFAULT 100")
             if "ai_voice" not in columns:
                 db.execute("ALTER TABLE settings ADD COLUMN ai_voice TEXT")
+            if "local_voice" not in columns:
+                db.execute("ALTER TABLE settings ADD COLUMN local_voice TEXT")
+            if "tts_engine" not in columns:
+                db.execute("ALTER TABLE settings ADD COLUMN tts_engine TEXT NOT NULL DEFAULT 'local'")
             if "deep_after" not in columns:
                 db.execute("ALTER TABLE settings ADD COLUMN deep_after INTEGER NOT NULL DEFAULT 2")
         path.chmod(0o600)
@@ -60,15 +65,25 @@ class Store:
 
     def _stored(self):
         data = self.run(
-            "SELECT font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,deep_after "
+            "SELECT font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,local_voice,tts_engine,deep_after "
             "FROM settings WHERE id=1"
         )
-        return data[0] if data else dict(DEFAULTS, ai_voice=None)
+        values = data[0] if data else dict(DEFAULTS, ai_voice=None, local_voice=None)
+        if values["tts_engine"] != "openai":
+            values["tts_engine"] = "local"
+        return values
+
+    @staticmethod
+    def _voices(engine):
+        return ("ai_voice", VOICES) if engine == "openai" else ("local_voice", LOCAL_VOICES)
 
     def preferences(self):
         values = self._stored()
-        if values["ai_voice"] not in VOICES:
-            values["ai_voice"] = self.default_voice
+        column, voices = self._voices(values["tts_engine"])
+        voice = values[column]
+        values.pop("local_voice")
+        default = self.default_voice if self.default_voice in voices else voices[0]
+        values["ai_voice"] = voice if voice in voices else default
         return values
 
     def update(self, data):
@@ -76,8 +91,11 @@ class Store:
         if data.get("theme") in ("light", "dark", "auto"):
             values["theme"] = data["theme"]
         # 목소리를 고르기 전에는 NULL로 두어 다른 설정을 바꿔도 환경값을 따릅니다.
-        if data.get("ai_voice") in VOICES:
-            values["ai_voice"] = data["ai_voice"]
+        if data.get("tts_engine") in ("local", "openai"):
+            values["tts_engine"] = data["tts_engine"]
+        column, voices = self._voices(values["tts_engine"])
+        if data.get("ai_voice") in voices:
+            values[column] = data["ai_voice"]
         for key, (low, high) in LIMITS.items():
             if key in data:
                 values[key] = max(low, min(high, int(data[key])))
@@ -85,11 +103,11 @@ class Store:
                     values[key] = (values[key] + 5) // 10 * 10
         self.run(
             "INSERT OR REPLACE INTO settings "
-            "(id,font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,deep_after)"
-            " VALUES (1,?,?,?,?,?,?,?,?,?)",
+            "(id,font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,local_voice,tts_engine,deep_after)"
+            " VALUES (1,?,?,?,?,?,?,?,?,?,?,?)",
             values["font"], values["volume"], values["gain"],
             values["theme"], values["idle_minutes"], values["ai_speed"], values["ai_volume"],
-            values["ai_voice"], values["deep_after"],
+            values["ai_voice"], values["local_voice"], values["tts_engine"], values["deep_after"],
         )
         return self.preferences()
 

@@ -44,7 +44,7 @@ class VoiceWireTests(unittest.TestCase):
             json.dumps({"type": "response.output_audio.delta", "delta": base64.b64encode(pcm).decode()}),
             json.dumps({"type": "response.done", "response": {"status": "completed"}}),
         ]
-        self.api.speak("안녕하세요.", ai_voice="ash", ai_speed=80, ai_volume=50)
+        self.api.speak("안녕하세요.", tts_engine="openai", ai_voice="ash", ai_speed=80, ai_volume=50)
         setup, request = [json.loads(call.args[0]) for call in self.connection.send.call_args_list]
         self.assertEqual(setup["type"], "session.update")
         self.assertEqual(setup["session"]["audio"]["output"]["speed"], 0.8)
@@ -64,7 +64,7 @@ class VoiceWireTests(unittest.TestCase):
             {"type": "session.updated", "session": {"audio": {"output": {"speed": 1}}}}
         )
         with self.assertRaisesRegex(ServiceError, "빠르기"):
-            self.api.speak("시험", ai_speed=130)
+            self.api.speak("시험", tts_engine="openai", ai_speed=130)
         self.connection.send.assert_called_once()
         self.connection.close.assert_called_once()
         self.player.assert_not_called()
@@ -109,12 +109,15 @@ class VoiceControllerTests(unittest.TestCase):
         self.assertTrue(condition())
 
     def test_preview_and_replies_share_settings_and_leave_no_sample_history(self):
-        self.assertEqual(self.ctrl.preferences["ai_voice"], "cedar")
-        choices = {"ai_speed": 90, "ai_volume": 40, "ai_voice": "sage"}
+        self.assertEqual(self.ctrl.preferences["ai_voice"], "seoyeon")
+        choices = {"tts_engine": "openai", "ai_speed": 90, "ai_volume": 40, "ai_voice": "sage"}
         with patch.object(self.api, "speak", wraps=self.api.speak) as speak:
             self.ctrl.action("voice_sample")
             speak.assert_not_called()
             self.ctrl.action("enter", {"mode": "settings"})
+            self.ctrl.action("settings", {"tts_engine": "openai"})
+            self.assertEqual(self.ctrl.preferences["ai_voice"], "cedar")
+            speak.assert_not_called()
             self.ctrl.action("settings", choices)
             self.ctrl.action("voice_sample")
             self.wait(lambda: any(data.get("busy") is False for _, data in self.events))

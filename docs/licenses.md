@@ -50,6 +50,18 @@ QR 표시에는 [python-qrcode](https://github.com/lincolnloop/python-qrcode/blo
 
 이 저장소에는 ONNX 바이너리가 없습니다. 가중치를 기기에 넣어 전달할 때 아래 MIT 고지를 함께 제공하세요. 다른 체크포인트로 바꿀 때는 [가중치별 조건 차이](https://github.com/LibreYOLO/libreyolo/blob/release/LICENSE)를 확인하고 출처와 해시, 고지도 갱신합니다.
 
+## 기기 내 음성 합성
+
+[KittenTTS 2 Mini의 고정 리비전](https://huggingface.co/KittenML/kitten-tts-2-mini/blob/8e89ae2a718ee4bb893c67d67657e520e6112faf/README.md)은 모델과 음색, 발음 변환 자료에 **Apache-2.0**을 명시합니다. 설치할 때 INT8 가중치 `kitten_tts_2_mini.onnx`, 음색 파일 `voices_ko.npz`·`voices_ja.npz`·`voices_en.npz`, `vocab.json`과 `g2p/cmu_misaki_us.json`을 별도로 받아 SHA-256을 확인합니다. Git에는 가중치를 포함하지 않습니다. Tele-Helper는 자체 추론 코드를 사용하며 `kittenml` 패키지를 설치하지 않습니다.
+
+| 용도 | 적용 근거와 범위 |
+| --- | --- |
+| 모델 실행 | [ONNX Runtime 1.32.0](https://github.com/microsoft/onnxruntime/blob/v1.32.0/LICENSE)은 MIT입니다. 함께 설치하는 [FlatBuffers](https://github.com/google/flatbuffers/blob/master/LICENSE)는 Apache-2.0, [Protobuf](https://github.com/protocolbuffers/protobuf/blob/main/LICENSE)는 BSD-3-Clause입니다. |
+| 한국어와 미국식 영어 발음 | Debian의 [eSpeak NG 1.52.0](https://sources.debian.org/src/espeak-ng/1.52.0%2Bdfsg-5/debian/copyright/)을 `ko`와 `en-us`로 호출합니다. 본체는 GPL-3.0-or-later이며 일부 파일에는 별도 고지가 있습니다. 영어 발음 사전은 [CMUdict에서 변환한 자료](https://github.com/KittenML/KittenTTS/blob/main/kittenml/kittentts2_tiny/frontend/english.py)입니다. |
+| 일본어 발음 | [Misaki 0.7.4](https://pypi.org/project/misaki/0.7.4/)의 일본어 모듈과 [mojimoji 0.0.13](https://github.com/studio-ousia/mojimoji/blob/master/LICENSE)은 Apache-2.0입니다. [jaconv 0.5.0](https://github.com/ikegami-yukino/jaconv), [fugashi 1.5.2](https://github.com/polm/fugashi), [unidic-lite 1.0.8](https://pypi.org/project/unidic-lite/1.0.8/)의 Python 코드는 MIT 조건을 적용합니다. [fugashi에 포함된 MeCab](https://github.com/polm/fugashi/blob/master/LICENSE.mecab)과 [UniDic 2.1.2 사전](https://github.com/polm/unidic-lite/blob/master/LICENSE.unidic)은 BSD-3-Clause 조건을 적용합니다. |
+
+**모델을 기기와 함께 전달할 때** 설치 도구가 받은 [Apache-2.0 전문](https://www.apache.org/licenses/LICENSE-2.0)과 [CMUdict 저작권 고지·조건·면책문](https://github.com/cmusphinx/cmudict/blob/master/LICENSE)을 함께 제공합니다. 관련 저작권 고지와 해당하는 NOTICE를 보존하고 수정한 파일에는 변경 사실을 표시하세요. 실행 환경까지 배포하면 ONNX Runtime의 `ThirdPartyNotices.txt`와 각 패키지의 고지를 포함하고 eSpeak NG의 대응 소스 제공 조건도 따르세요.
+
 ## 웹 도우미와 소개 페이지
 
 - 웹 도우미의 [Vinext](https://github.com/cloudflare/vinext/blob/main/LICENSE) 1.0.0-beta.5, [React와 React DOM](https://github.com/facebook/react/blob/main/LICENSE) 19.2.6, [Next.js](https://github.com/vercel/next.js/blob/canary/license.md) 16.3.4는 MIT입니다. [Drizzle ORM](https://github.com/drizzle-team/drizzle-orm/blob/main/LICENSE) 0.45.2는 Apache-2.0입니다.
