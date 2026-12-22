@@ -65,8 +65,14 @@ class Controller(QObject):
         self.timer = QTimer(self)
         self.timer.setInterval(66)
         self.timer.timeout.connect(self._preview)
+        self._prepare_voice()
         if not self.services.mock:
             self.audio.submit(audio_settings, self.preferences)
+
+    def _prepare_voice(self):
+        # 낭독과 같은 작업 큐를 써서 첫 문장이 바로 와도 모델은 한 번만 열어요.
+        if self.preferences["tts_engine"] == "local" and self.services.local_synthesis_enabled:
+            self.audio.submit(self.services.preload_local)
 
     def _preview(self):
         if not self.camera:
@@ -146,8 +152,7 @@ class Controller(QObject):
             self.services.speak(text, **options)
             if sample:
                 message = "모의 입력 중이라 소리가 나지 않아요." if self.services.mock else "미리 듣기를 마쳤어요."
-                if (self.services.mock and options["tts_engine"] == "local"
-                        and self.services.env.get("TELE_LOCAL_AUDIO_TEST") == "1"):
+                if self.services.mock and options["tts_engine"] == "local" and self.services.local_synthesis_enabled:
                     message = "목소리를 만들었어요. 모의 모드라 소리는 나지 않아요."
                 return {"text": message, "busy": False}
 
@@ -424,6 +429,8 @@ class Controller(QObject):
                         (self.sample_job and not self.sample_job.done())):
                     return
                 self.preferences = self.db.update(data)
+                if before["tts_engine"] != self.preferences["tts_engine"]:
+                    self._prepare_voice()
                 self.changed.emit("settings", self.preferences)
                 if not self.services.mock and any(
                     before[key] != self.preferences[key] for key in ("volume", "gain")

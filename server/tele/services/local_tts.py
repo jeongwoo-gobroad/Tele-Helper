@@ -94,18 +94,37 @@ class LocalSpeech:
         if running is not None:
             running.terminate = True
 
-    def _english(self, text):
+    def _load_english(self):
         if self.english is None:
             self.english = json.loads((self.root / "g2p/cmu_misaki_us.json").read_text("utf-8"))
+
+    def _load_japanese(self):
+        if self.japanese is None:
+            from misaki.ja import JAG2P
+
+            self.japanese = JAG2P()
+
+    def _load_pack(self, language):
+        if language not in self.packs:
+            with np.load(self.root / f"voices_{language}.npz", allow_pickle=False) as pack:
+                names = {preset[language] for preset in PRESETS.values()}
+                self.packs[language] = {name: pack[name] for name in names}
+
+    def preload(self):
+        # 답변이나 예문을 합성하지 않고 무거운 파일만 미리 열어 둬요.
+        for language in ("ko", "ja", "en"):
+            self._load_pack(language)
+        self._load_english()
+        self._load_japanese()
+
+    def _english(self, text):
+        self._load_english()
         parts = re.findall(r"[a-z]+(?:'[a-z]+)*|\d+(?:\.\d+)?%?", text.lower().replace("’", "'"))
         return " ".join(self.english.get(word) or _espeak(word, "en-us") for word in parts)
 
     def _phonemes(self, language, sentence):
         if language == "ja":
-            if self.japanese is None:
-                from misaki.ja import JAG2P
-
-                self.japanese = JAG2P()
+            self._load_japanese()
             sentence = re.sub("何(?=[をがに])", "なに", sentence)
             sentence = re.sub("何時(?!も|か|代)", "なんじ", sentence).replace("日本語", "にほんご")
             return self.japanese(sentence)
@@ -122,10 +141,7 @@ class LocalSpeech:
     def _infer(self, phones, language, speaker, speed, cancelled):
         import onnxruntime as ort
 
-        if language not in self.packs:
-            with np.load(self.root / f"voices_{language}.npz", allow_pickle=False) as pack:
-                names = {preset[language] for preset in PRESETS.values()}
-                self.packs[language] = {name: pack[name] for name in names}
+        self._load_pack(language)
         # Mini는 입력 길이마다 다른 화자 벡터를 쓰며 끝에 쉼과 경계 토큰을 붙여요.
         tokens = [0, *(self.vocab[p] for p in phones), 10, 0]
         style = self.packs[language][speaker]

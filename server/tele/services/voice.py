@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import logging
 import math
 import signal
 import struct
@@ -16,6 +17,7 @@ from urllib.parse import urlencode
 
 from .common import ServiceError, api_key, openai
 
+logger = logging.getLogger(__name__)
 _MIC_ERROR = "마이크를 사용할 수 없어요. 연결을 확인해 주세요."
 _AUDIO_ERROR = "지금 음성을 들려드릴 수 없어요. 화면의 글을 읽어 주세요."
 _TONE = b"".join(struct.pack("<h", int(900 * math.sin(2 * math.pi * i / 60))) for i in range(6000))
@@ -140,6 +142,26 @@ class Voice:
         return (self._recording or self._connection is not None or self._player is not None
                 or self._synthesizing is not None)
 
+    @property
+    def local_synthesis_enabled(self):
+        return not self.mock or self.env.get("TELE_LOCAL_AUDIO_TEST") == "1"
+
+    def _local_engine(self):
+        if self._local is None:
+            from .local_tts import LocalSpeech
+
+            self._local = LocalSpeech()
+        return self._local
+
+    def preload_local(self):
+        if not self.local_synthesis_enabled:
+            return
+        try:
+            self._local_engine().preload()
+        except Exception as exc:  # noqa: BLE001
+            # 모델이나 사전 초기화 오류는 기록하고, 낭독할 때 필요한 자료만 다시 열어요.
+            logger.warning("Local speech preload failed (%s)", type(exc).__name__)
+
     def start_recording(self) -> None:
         self.stop_speaking()
         with self._lock:
@@ -238,7 +260,7 @@ class Voice:
         with self._lock:
             if self._recording or not ai_volume:
                 return
-            if self.mock and (tts_engine == "openai" or self.env.get("TELE_LOCAL_AUDIO_TEST") != "1"):
+            if self.mock and (tts_engine == "openai" or not self.local_synthesis_enabled):
                 length = round(len(_TONE) / 2 * 100 / ai_speed) * 2
                 self.last_pcm = _scale_pcm((_TONE * 2)[:length], ai_volume)
                 self.last_spoken = text
@@ -270,10 +292,9 @@ class Voice:
 
     def _speak_local(self, text, voice, speed, volume, cancelled):
         try:
-            from .local_tts import PRESETS, SAMPLE_RATE, LocalSpeech
+            from .local_tts import PRESETS, SAMPLE_RATE
 
-            if self._local is None:
-                self._local = LocalSpeech()
+            engine = self._local_engine()
             if voice not in PRESETS:
                 voice = "seoyeon"
             remaining = SAMPLE_RATE * 2 * 120
@@ -281,7 +302,7 @@ class Voice:
             previous = None
             # 한 문장을 재생하는 동안 다음 문장 하나만 준비해요.
             with ThreadPoolExecutor(max_workers=1) as playback:
-                for pcm in self._local.synthesize(text, voice, speed, cancelled):
+                for pcm in engine.synthesize(text, voice, speed, cancelled):
                     if previous is not None:
                         previous.result()
                     if cancelled.is_set():

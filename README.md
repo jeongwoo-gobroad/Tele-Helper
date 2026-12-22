@@ -33,6 +33,8 @@ When a search provides sources, check the site name under the answer, then tap *
 
 In **설정 → AI 목소리 설정**, **기기에서 읽기** (on device) is the default. Choose a row and preview Korean, Japanese or US English. **OpenAI로 읽기** offers six voices and sends the text to OpenAI for potentially billable synthesis. The app remembers the voice for each engine separately. Both use the same reading speed (70–130%) and AI volume (0–100%). Local failures never trigger a paid fallback. Speech recognition and AI answers still follow the online settings.
 
+With on-device speech enabled, the app loads the model and voices for all three languages in the background at startup. Switching to on-device speech also starts loading them. Text appears as it arrives, and speech synthesis begins only after the answer is final.
+
 ## Owner maintenance
 
 An optional [SSH connector](client/maintenance/README.md) can run independently of a call when the Pi is online. Pair a trusted PC or Mac and pin the Pi host key once. After signing in, choose SSH and request a single-use tunnel password. Run the displayed command on the paired computer, then authenticate to the existing OpenSSH account. The separate service does not start screen sharing. No router port forwarding is needed.
