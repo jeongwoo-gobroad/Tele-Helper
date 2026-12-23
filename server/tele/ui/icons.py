@@ -28,6 +28,14 @@ ART = {
     "record": '<rect x="9" y="2" width="6" height="13" rx="3"/>'
               '<path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/>',
     "voice": '<path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>',
+    "headset": '<path d="M3 14v-3a9 9 0 0 1 18 0v5c0 3-2 5-5 5h-3"/>'
+               '<rect x="3" y="11" width="4.5" height="7" rx="1.6" fill="currentColor"/>'
+               '<rect x="16.5" y="11" width="4.5" height="7" rx="1.6" fill="currentColor"/>'
+               '<path d="M11 21h2" stroke-width="3"/>',
+    "headset-off": '<path d="M3 14v-3q0-2 .8-3.7M7.5 3.2A9 9 0 0 1 21 11v5M16 21h-3"/>'
+                   '<rect x="3" y="11" width="4.5" height="7" rx="1.6" fill="currentColor"/>'
+                   '<path d="M16.5 12q.2-1 1.6-1H21v5Z" fill="currentColor"/>'
+                   '<path d="M11 21h2" stroke-width="3"/><path d="M2 2l20 20" stroke-width="2.3"/>',
     "wifi": '<path d="M2 8q10-9 20 0M5.3 12q6.7-6 13.4 0M8.5 16q3.5-3 7 0"/>'
             '<circle cx="12" cy="20" r="1" fill="currentColor"/>',
     "wifi-mid": '<path d="M5.3 12q6.7-6 13.4 0M8.5 16q3.5-3 7 0"/>'

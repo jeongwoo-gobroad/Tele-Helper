@@ -19,6 +19,7 @@ INK = "ink"
 SUBTLE = "subtle"
 BLUE = "blue"
 RED = "red"
+GREEN = "green"
 TEAL = "teal"
 
 # 같은 의미의 색을 라이트와 다크 순서로 묶는다.
@@ -27,6 +28,7 @@ COLORS = {
     SUBTLE: ("#465c75", "#b7c7db"),
     BLUE: ("#0759bd", "#93c7ff"),
     RED: ("#b72d3c", "#ff9ca9"),
+    GREEN: ("#087537", "#64e28e"),
     TEAL: ("#087364", "#75decb"),
     "purple": ("#6a49b0", "#cdb3ff"),
     "amber": ("#924c10", "#ffc985"),

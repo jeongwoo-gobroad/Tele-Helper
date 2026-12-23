@@ -10,6 +10,7 @@ from PyQt6.QtGui import QImage
 from .helper import helper_name, with_particle
 from .services import Services, ServiceError
 from .services import lesson
+from .services.usb_audio import alsa_duplex_present
 from .store import Store
 from .vision import Camera, WIDTH, HEIGHT, annotated, guidance_images, guidance_mark
 
@@ -82,23 +83,37 @@ class Controller(QObject):
         self.mock_camera = self.services.env.get("TELE_MOCK_CAMERA", "1") == "1"
         self.mock = self.mock_camera or self.services.mock
         self.usb = getattr(self.services, "usb_audio", None)
+        self._alsa_connected = False
         self._prepare_voice()
-        if self.usb:
+        if self.usb or not self.mock:
             self.usb_timer.start()
             self._poll_usb()
-        elif not self.services.mock:
+        if not self.usb and not self.services.mock:
             self.audio.submit(audio_settings, self.preferences)
+
+    @property
+    def audio_connected(self):
+        return self.usb.current.connected if self.usb else self._alsa_connected
 
     def _poll_usb(self):
         usb = self.usb
-        if not usb or (self.usb_job and not self.usb_job.done()):
+        services = self.services
+        if (not usb and self.mock) or (self.usb_job and not self.usb_job.done()):
             return
         values = self.preferences.copy()
 
         def refresh():
-            previous = usb.status
-            usb.refresh(values)
-            if self.usb is usb and usb.status != previous and not sip.isdeleted(self):
+            if usb:
+                previous = usb.current, usb.status
+                usb.refresh(values)
+                changed = previous != (usb.current, usb.status)
+            else:
+                connected = alsa_duplex_present()
+                if self.services is not services:
+                    return
+                changed = self._alsa_connected != connected
+                self._alsa_connected = connected
+            if self.services is services and changed and not sip.isdeleted(self):
                 self.changed.emit("usb", {})
 
         self.usb_job = self.work.submit(refresh)

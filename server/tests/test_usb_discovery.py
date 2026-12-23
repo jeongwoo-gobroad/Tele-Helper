@@ -2,10 +2,18 @@
 
 import json
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from tele.services.usb_audio import Headset, UsbAudio, _select, audio_command
+from tele.services.usb_audio import (
+    Headset,
+    UsbAudio,
+    _select,
+    alsa_duplex_present,
+    audio_command,
+)
 
 
 def card(number, serial, *, bus="usb", params=None, **extra):
@@ -31,6 +39,18 @@ def duplex(index, priority, available="yes"):
 
 
 class UsbDiscoveryTests(unittest.TestCase):
+    def test_alsa_fallback_requires_both_directions_on_one_card(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.assertFalse(alsa_duplex_present(root))
+        for card, pcm in (("card0", "pcmC0D0p"), ("card1", "pcmC1D0c")):
+            (root / card / "device").mkdir(parents=True)
+            (root / card / pcm).mkdir()
+        self.assertFalse(alsa_duplex_present(root))
+        (root / "card1" / "pcmC1D2p").mkdir()
+        self.assertTrue(alsa_duplex_present(root))
+        (root / "card1" / "pcmC1D0c").rmdir()
+        self.assertFalse(alsa_duplex_present(root))
+
     def test_ignores_dummy_non_usb_virtual_and_failed_nodes(self):
         graph = [
             node(1, 201, "Audio/Sink", None, **{"node.name": "auto_null"}),

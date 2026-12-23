@@ -151,7 +151,7 @@ const screens = [
     id: 'settings', icon: 'adjust', name: label('설정', 'Settings'),
     title: label('장치와 화면 설정 바꾸기', 'Adjust devices and display settings'),
     steps: [
-      label('‘디버깅’을 켜면 카메라와 소리를 모의 처리해요. 실제로 쓸 때는 끄고 이어폰과 마이크가 각각 연결됐는지 확인해요. SSH 관리는 두 모드에서 모두 가능해요.', 'Debugging simulates the camera and audio during maintenance. Turn it off to use the real devices, then check both the earpiece and microphone. Owner SSH works in both modes.'),
+      label('‘디버깅’을 켜면 카메라와 소리를 모의 처리해요. 끄면 와이파이 옆에 헤드셋이 보여요. 녹색이면 이어폰과 마이크가 모두 연결됐어요. 빨간 사선이 보이면 설정에서 어느 쪽이 빠졌는지 확인하세요.', 'Debugging simulates the camera and audio. Turn it off to see a headset beside Wi-Fi. Green means both the earpiece and microphone are connected. A red slash means you should check which one is missing in Settings.'),
       label('화면 모드와 글자 크기, 소리와 마이크 증폭을 바꿔요. 자동 모드는 대구의 일출과 일몰을 따라요. 기본 5분 뒤 어두워진 화면은 처음 누르면 밝아져요. 0분을 고르면 계속 밝게 유지돼요.', 'Set the theme, text size, volume and microphone gain. Auto follows sunrise and sunset in Daegu. By default, the screen dims after five idle minutes. Tap once to wake it or choose 0 to disable dimming.'),
       label('AI 지원에서 ‘잘 안돼요’로 몇 번 연속 답하면 ‘깊은 사고’를 제안할지 정해요. 기본은 2회예요. 1~10회로 바꾸거나 0회로 제안만 끌 수 있어요.', 'Choose how many times in a row you answer “It didn’t work” before phone help offers Deep thinking. Choose 1–10 replies (default 2), or 0 to turn off suggestions.')
     ],

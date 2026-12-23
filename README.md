@@ -23,7 +23,9 @@ Available on `main` after the 1.2.0 release. Preview the [Wi-Fi settings](https:
 
 ## Using the device
 
-Enable **설정 → 디버깅** (Settings → Debugging) for simulated camera and audio during SSH maintenance. Clear the checkbox to use the camera and real audio. The choice takes effect immediately and survives restarts. Owner SSH remains separate in both modes. After plugging in a [USB headset](docs/hardware.md#usb-이어폰과-마이크), check for **연결됨** (connected) beside both the earpiece and microphone.
+Enable **설정 → 디버깅** (Settings → Debugging) for simulated camera and audio during SSH maintenance. Clear the checkbox to use the camera and real audio. The choice takes effect immediately and survives restarts. Owner SSH remains separate in both modes.
+
+With Debugging off, look for the headset icon beside Wi-Fi. A **green headset** means both the earpiece and microphone were detected. A **red headset with a slash** means one or both are missing. Settings shows each [USB headset](docs/hardware.md#usb-이어폰과-마이크) connection separately. Debugging hides the icon.
 
 Check the Wi-Fi signal in the top bar. To switch networks, open **설정 → 와이파이** (Settings → Wi-Fi), select a network, then tap **연결하기** (Connect). A [touch keyboard](docs/ui.md#와이파이-연결하기) appears when a password is needed. End any screen sharing before entering a password. The signal shows the Pi’s link to the router. An internet connection is still needed for online services.
 

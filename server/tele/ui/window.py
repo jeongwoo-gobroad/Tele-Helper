@@ -13,7 +13,7 @@ from ..store import DEFAULTS, LIMITS, LOCAL_VOICES, VOICES
 from .icons import flag
 from .wifi import WifiBadge, WifiPane
 from .widgets import (
-    BLUE, CENTER, INK, LEFT, RED, SUBTLE, TEAL,
+    BLUE, CENTER, GREEN, INK, LEFT, RED, SUBTLE, TEAL,
     Bubble, Feed, ReplyOption, SourceCard, Style, Tile, add_chart, add_sources, article, column,
     korean_date, menu_for, practice_button, row, stepper,
 )
@@ -107,6 +107,24 @@ class Window(QWidget):
     def _menu_title(self, mode):
         return " ".join(self.menu[mode][:2]).strip()
 
+    def _device_badge(self):
+        if getattr(self.backend, "mock", False):
+            self.audio_badge = None
+            size = 20 if self.mode == "home" else 21
+            return self.theme.label("장치 모의 입력", size, TEAL, True, wrap=False)
+        self.audio_badge = self.theme.glyph("headset-off", 36, RED)
+        self.audio_badge.setObjectName("audio-status")
+        self._update_audio_badge()
+        return self.audio_badge
+
+    def _update_audio_badge(self):
+        if self.audio_badge is None:
+            return
+        connected = getattr(self.backend, "audio_connected", False)
+        self.audio_badge.setAccessibleName("음성 장치 연결" if connected else "음성 장치 미연결")
+        self.audio_badge.setProperty("tint", GREEN if connected else RED)
+        self.theme.draw_icon(self.audio_badge, "headset" if connected else "headset-off")
+
     def _shell(self, title="", subtitle=""):
         if self.page:
             self.layout_box.removeWidget(self.page)
@@ -137,10 +155,9 @@ class Window(QWidget):
             heading = t.label(title, 39, INK, True)
             header.addWidget(heading, 1)
             available = self.width() - 2 * p(32) - p(44) - p(16)
-            if getattr(self.backend, "mock", False):
-                badge = t.label("장치 모의 입력", 21, TEAL, True, wrap=False)
-                header.addWidget(badge)
-                available -= badge.sizeHint().width() + p(16)
+            badge = self._device_badge()
+            header.addWidget(badge)
+            available -= badge.sizeHint().width() + p(16)
             signal = WifiBadge(t, self.wifi, self.mode == "settings")
             header.addWidget(signal)
             available -= signal.sizeHint().width() + p(16)
@@ -158,8 +175,7 @@ class Window(QWidget):
         bar.addWidget(t.glyph("brand", 44))
         bar.addWidget(t.label("Tele Helper", 26, BLUE, True, wrap=False))
         bar.addStretch(1)
-        if getattr(self.backend, "mock", False):
-            bar.addWidget(t.label("장치 모의 입력", 20, TEAL, True, wrap=False))
+        bar.addWidget(self._device_badge())
         bar.addWidget(WifiBadge(t, self.wifi, True))
         self.time = t.label("", 28, SUBTLE, True, CENTER, False)
         bar.addWidget(self.time)
@@ -1074,6 +1090,7 @@ class Window(QWidget):
 
     def _event(self, kind, data):
         if kind == "usb":
+            self._update_audio_badge()
             if self.mode == "settings" and not self.step and self.status:
                 self._message(self._device_note())
             return

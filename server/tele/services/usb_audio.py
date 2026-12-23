@@ -3,12 +3,26 @@
 import json
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
+
+
+def alsa_duplex_present(root=Path("/sys/class/sound")):
+    # 기본 ALSA 경로에서는 녹음·재생 장치를 열지 않고 같은 카드에 두 방향이 있는지만 확인해요.
+    try:
+        return any((card / "device").exists() and any(card.glob("pcmC*D*c")) and
+                   any(card.glob("pcmC*D*p")) for card in root.glob("card[0-9]*"))
+    except OSError:
+        return False
 
 
 @dataclass(frozen=True)
 class Headset:
     source: int | None = None
     sink: int | None = None
+
+    @property
+    def connected(self):
+        return bool(self.source and self.sink)
 
     @property
     def status(self):
