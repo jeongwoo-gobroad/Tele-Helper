@@ -87,11 +87,22 @@ nmcli general permissions
 - 3D 기능을 지원하지 않으면 원본의 `preview/assembled.png`를 표시합니다. 이 그림에는 두 화면 모두 설계 단계의 예시가 들어 있습니다. 실제 작동 사진은 포함하지 않았습니다.
 - 모델 개정 시 `sites/tele-advisor/dist/viewer.js`의 `shapes` 배열과 조립 렌더링을 함께 갱신합니다. 배열의 객체 순서, `display` 식별자, 전면 화면의 크기와 위치가 바뀌면 [뷰어](assets/cad.js)의 화면 매핑과 각 시점을 확인합니다. 카메라나 거치대가 바뀌면 [모의 입력](../server/tele/vision.py)도 새 설계값에 맞춥니다.
 
+## USB 이어폰과 마이크
+
+마이크가 달린 **디지털 USB 오디오** 이어폰과 USB 데이터 통신이 되는 변환 어댑터를 사용하세요. [안드로이드 USB 헤드셋 규격](https://source.android.com/docs/core/interaction/accessories/headset/usb-headset-spec)은 디지털 USB 오디오를 전제로 합니다. 아날로그 신호만 받는 제품이나 충전 전용 어댑터는 이 경로로 동작하지 않습니다. USB-C 단자의 모양만으로 호환 여부를 판정할 수 없습니다.
+
+1. 설정에서 기기 소리를 낮춘 뒤 이어폰을 연결하고 **디버깅**을 끄세요. 모드 전환 후 기기를 다시 시작할 필요가 없습니다.
+2. 설정 상단에서 **USB 이어폰 연결됨**과 **마이크 연결됨**을 각각 확인하세요. 출력만 보이면 입력도 사용할 수 있는 프로필을 앱이 한 번 찾습니다.
+3. **AI 목소리 설정 → 기기에서 읽기 → 한국어 듣기**로 재생을 확인하세요. 마이크는 **AI와 대화하기**에서 짧게 말한 뒤 전사문으로 확인할 수 있습니다. 전사에는 실제 API 요청이 발생합니다.
+4. 인식이 안 되면 `lsusb`, `arecord -l`, `aplay -l`, `wpctl status` 순서로 USB 장치, 녹음, 재생, PipeWire 경로를 확인하세요. 장치가 보이지 않으면 데이터용 어댑터와 다른 USB 포트로 확인합니다.
+
+확인한 Raspberry Pi 5에는 리눅스의 [snd-usb-audio](https://docs.kernel.org/sound/alsa-configuration.html#module-snd-usb-audio)가 설치돼 있습니다. 기기에 이어폰을 연결하기 전에는 모듈이 로드되지 않을 수 있습니다. [검증 범위](verification.md#usb-음성과-디버깅-전환)를 참고하세요.
+
 ## Speech and cooling
 
 The device defaults to on-device speech. On the tested 8 GB Pi 5, the three language packs and model directory used about 92 MiB and the Python environment used another 344 MiB. The model uses three CPU threads. Leave room for airflow and check cooling with the enclosure fitted. In a back-to-back [synthesis check](verification.md#기기-낭독과-openai-전환), the Pi briefly reported a soft temperature limit.
 
-Check `arecord -l`, `aplay -l` and `wpctl status` before turning off mock audio. A dummy sink can accept audio without producing sound. With the microphone and output connected, set `TELE_MOCK_AUDIO=0` and `TELE_OFFLINE=0`, restart the touchscreen service and try each language at low volume. Verify speech intelligibility at a normal listening distance and that recording stops playback.
+Use a digital USB Audio Class headset with microphone and a data-capable adapter. Check `arecord -l`, `aplay -l` and `wpctl status`. A dummy sink can accept audio without producing sound. With `TELE_OFFLINE=0`, clear Debugging in Settings, confirm both endpoints and try each language at low volume. Verify speech intelligibility and that recording stops playback.
 
 ## Camera setup
 

@@ -54,7 +54,7 @@ python -m tele.services.setup_mail --host PI_HOST --user PI_USER --restart
 
 - 두 경로 모두 `~/tele/.env`의 `TELE_GMAIL_FROM`, `TELE_GMAIL_TO`를 사용합니다. 누락된 주소만 입력받습니다. 인증 정보와 설정을 SFTP로 각각 임시 파일에 쓴 뒤 교체하며 권한은 `0600`입니다. 인증 수단을 바꾸면 이전 파일과 Google에서 발급한 이전 권한도 직접 정리하세요.
 - `--restart`는 진행 중인 통화를 끊을 수 있습니다. 통화가 끝난 뒤 적용하려면 이 옵션을 빼고 기기에서 `systemctl --user restart tele-helper.service`를 실행합니다.
-- `TELE_OFFLINE=1`이나 `TELE_MOCK_AUDIO=1`인 상태에서는 예약 메일을 발송하지 않습니다. 장치를 연결한 뒤 실제 음성을 확인하고 두 값을 `0`으로 바꾼 다음 앱을 다시 시작하세요.
+- 오프라인 연습 또는 모의 오디오에서는 예약 메일을 발송하지 않습니다. 온라인 설정과 실제 마이크를 확인한 뒤 앱에서 디버깅을 해제하세요.
 
 ### 예약 메일이 보내지지 않을 때
 
@@ -102,17 +102,25 @@ AI한테 지원받기, AI와 대화하기, AI와 외국어 학습하기에서 **
 
 [출력 한도](https://developers.openai.com/api/docs/guides/reasoning#controlling-costs)에는 추론 토큰도 포함됩니다. 답변이 완성되기 전에 한도를 다 쓰거나 연결이 끊겨도 이미 처리한 분량은 과금될 수 있습니다. 스트림의 경과 시간은 데이터를 받을 때마다 검사합니다. 요청에 실패하면 오류를 표시하고 다른 모델로 자동 전환하거나 재전송하지 않습니다.
 
+## 디버깅과 실제 장치
+
+`TELE_OFFLINE=1`은 오프라인 연습을 유지하며 디버깅을 끌 수 없습니다. 온라인 기기에서 처음 직접 선택하기 전에는 `TELE_MOCK_CAMERA`와 `TELE_MOCK_AUDIO`로 시작합니다. 이후 **설정 → 디버깅**에서 고른 값은 기기 DB의 `settings.debugging`에 저장합니다. 두 모의 플래그를 메모리에서 함께 적용하며 `.env`나 관리 서비스의 설정을 덮어쓰지 않습니다. 체크하면 카메라와 음성은 모의 처리하고 예약 발송을 차단합니다. 온라인 AI 질문은 여전히 비용이 들 수 있습니다.
+
+체크 해제 시 기본값은 `TELE_AUDIO_DEVICE=usb`입니다. `default`를 명시하면 기존 ALSA 기본 경로를 유지합니다. USB 모드는 백그라운드에서 2초마다 PipeWire 장치를 확인합니다. 하나의 USB 사운드 카드에서 입출력 노드를 고르고, 한 방향만 열렸다면 사용 가능한 양방향 프로필을 한 번 시도합니다. 꺼 둔 프로필이나 전문가용 프로필은 바꾸지 않습니다. 선택한 노드에만 저장한 볼륨과 마이크 증폭을 적용합니다.
+
+[pw-record와 pw-play](https://docs.pipewire.org/page_man_pw-cat_1.html)는 작업을 시작할 때 고른 노드의 `object.serial`을 사용합니다. [WirePlumber 연결 정책](https://pipewire.pages.freedesktop.org/wireplumber/policies/linking.html)으로 다른 장치로의 자동 이동을 막습니다. USB 출력이 없으면 유료 낭독을 요청하지 않습니다. 녹음 중 분리를 감지하면 전사 전에 녹음을 버립니다. 가족 통화는 16 kHz 모노로 송수신하고 끊긴 방향은 무음으로 전환합니다. 다시 연결한 마이크를 쓰려면 통화를 새로 시작합니다.
+
 ## 입력과 출력
 
 `tele.services.Services`는 동기 호출입니다. Qt 화면을 멈추지 않도록 네트워크와 장치 호출은 작업 스레드에서 실행합니다. 예외는 화면에 표시할 수 있는 `ServiceError`로 전달합니다.
 
-- `start_recording()`, `stop_recording()`, `cancel_recording()`으로 최대 90초 동안 ALSA 기본 마이크의 16 kHz 모노 PCM16을 녹음하거나 버립니다. 익명 임시 파일을 닫은 뒤 반환하는 형식은 WAV입니다. `transcribe(wav, language="ko", *, scenario="")`는 녹음을 전송하고 전사문을 반환합니다. 영어·일본어 연습에는 한국어와 선택 언어 힌트를 함께 보냅니다. `scenario`는 모의 전사문을 고르는 데만 씁니다.
+- `start_recording()`, `stop_recording()`, `cancel_recording()`으로 선택한 마이크의 16 kHz 모노 PCM16을 최대 90초까지 녹음하거나 버립니다. USB 모드의 `end_capture()`는 즉시 중단 신호를 보내고 작업 스레드에서 실행할 수집 함수를 반환합니다. 익명 임시 파일을 닫은 뒤 반환하는 형식은 WAV입니다. `transcribe(wav, language="ko", *, scenario="")`는 녹음을 전송하고 전사문을 반환합니다. 영어·일본어 연습에는 한국어와 선택 언어 힌트를 함께 보냅니다. `scenario`는 모의 전사문을 고르는 데만 씁니다.
 - `ask(mode, messages, *, deep=False, on_text=None, **options)`에는 `role`이 `user` 또는 `assistant`이고 `content`가 문자열인 기록을 넣습니다. 마지막 질문을 포함해 최근 19개와 첫 발화를 각 2천 자까지 보냅니다. 공통 반환값은 `text`, `cell`, `chart`, `unit`, `sources`입니다. `assist`의 반환값에는 [위치 표시](#ai-지원의-위치-표시)를 위한 `mode`, `vertex`, `color`, `opacity`도 포함됩니다. 오프라인 연습에서는 기기가 예시 답변과 표시를 만듭니다.
 - 온라인 `assist`에는 한 프레임에서 만든 JPEG 두 장과 `grid=(열, 행)`를 넣습니다. `image`는 검출한 휴대전화 영역을 원래 해상도로 잘라낸 사진이고, `overlay`는 같은 영역에 격자를 입힌 사진입니다. 마지막 사용자 발화에 글, 원본, 격자 순서로 붙이고 두 이미지 모두 `detail="high"`로 보냅니다. 사진이 빠지거나 두 장의 바이트가 같거나 격자 크기가 유효하지 않으면 요청을 보내지 않습니다.
 - `chat`에는 이미지를 보내지 않습니다. `web_required`로 검색 방식을 고릅니다. 기기는 `chart`에 담긴 같은 단위 수치 2~6개로 막대그래프를 그립니다. 그래프 중복을 줄이기 위해 모델에 문자로 막대나 표를 그리지 말고 핵심 수치와 차이를 짧은 문장으로 설명하도록 요청합니다.
 - `learn`은 영어·일본어, 초급·하·중을 지원합니다. `language`, `level`에는 메뉴 문자열을 넣습니다. `situation`은 학습에서만 여덟 가지 상황 중 하나를 지정합니다. `practice`는 [학습과 실제 회화](#외국어-학습과-실제-회화)를 구분합니다.
 - `summary(mode, messages)`는 첫 10개와 최근 190개 발화를 최대 각 2천 자까지 사용합니다. 기기 이력에는 답변과 함께 AI 지원의 위치 정보와 출처, AI 대화의 그래프와 출처를 저장합니다. 요약 요청에는 표시한 그래프 수치와 단위(`displayed_chart`, `unit`), 출처 제목 최대 5개(`displayed_sources`)를 담고 위치 표시 필드, 출처 주소 필드와 사진은 제외합니다. 후속 질문에는 이전 발화의 본문만 가져옵니다. 요약은 핵심 수치와 해결 여부를 대화에서 확인하도록 지시하고 `title`과 `summary`를 반환합니다. Responses 요청은 `store=false`를 사용합니다. 이는 API 제공자의 모든 데이터가 즉시 삭제된다는 보장이 아닙니다.
-- `speak(text, *, tts_engine="local", ai_voice=None, ai_speed=100, ai_volume=100)`는 최대 1천 자를 읽고 24 kHz 모노 PCM16을 ALSA 기본 장치에서 재생합니다. OpenAI를 선택한 경우에만 [Realtime WebSocket](https://developers.openai.com/api/docs/guides/realtime-conversations)으로 낭독할 텍스트를 보냅니다. `stop_speaking()`은 추론·수신·재생을 중단합니다. 합성 발음이 틀릴 수 있으니 화면의 안내도 함께 확인하세요.
+- `speak(text, *, tts_engine="local", ai_voice=None, ai_speed=100, ai_volume=100)`는 최대 1천 자를 읽고 24 kHz 모노 PCM16을 선택한 출력 장치에서 재생합니다. OpenAI를 선택한 경우에만 [Realtime WebSocket](https://developers.openai.com/api/docs/guides/realtime-conversations)으로 낭독할 텍스트를 보냅니다. `stop_speaking()`은 추론·수신·재생을 중단합니다. 합성 발음이 틀릴 수 있으니 화면의 안내도 함께 확인하세요.
 - `reserve(topic, slot)`은 음성으로 확인한 요청과 한국 시간대를 보냅니다. OAuth 경로는 Gmail 메시지 ID, SMTP 경로는 발송한 메시지의 Message-ID를 반환합니다. 두 값 모두 수신 확인 또는 일정 승인 증빙으로 사용하지 않습니다.
 
 ### AI 목소리 설정

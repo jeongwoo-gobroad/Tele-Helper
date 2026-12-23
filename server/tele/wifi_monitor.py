@@ -1,5 +1,6 @@
 """Keep desktop network operations separate from calls, speech and the UI thread."""
 
+from PyQt6 import sip
 from PyQt6.QtCore import QObject, QThreadPool, QTimer, pyqtSignal
 
 from .wifi import UNAVAILABLE, Status, WifiError
@@ -64,7 +65,9 @@ class WifiMonitor(QObject):
                 state = value if isinstance(value, Status) else self.service.status()
             except Exception:  # noqa: BLE001 - 상태 조회가 실패해도 다음 갱신은 계속 받아요.
                 state = Status("unavailable")
-            self._result.emit(job, state, value, error)
+            # 업데이트로 앱을 다시 열 때 기존 화면이 먼저 닫힐 수 있어요.
+            if not sip.isdeleted(self):
+                self._result.emit(job, state, value, error)
 
         self.pool.start(worker)
         return True

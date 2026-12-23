@@ -149,10 +149,10 @@ const screens = [
   },
   {
     id: 'settings', icon: 'adjust', name: label('설정', 'Settings'),
-    title: label('화면과 AI 제안 시점 바꾸기', 'Adjust the display and AI prompts'),
+    title: label('장치와 화면 설정 바꾸기', 'Adjust devices and display settings'),
     steps: [
-      label('라이트·다크·자동을 골라요. 자동은 기본적으로 대구의 일출과 일몰을 따라요. 글자 크기, 기기 소리, 마이크 증폭도 조절할 수 있어요.', 'Choose Light, Dark or Auto. Auto follows sunrise and sunset in Daegu by default. Adjust text size, device volume and microphone gain here too.'),
-      label('기본으로 5분 동안 쓰지 않으면 화면이 어두워져요. 처음 누르면 밝기만 돌아와요. 대기 시간은 1~120분으로 바꾸거나 0분으로 끌 수 있어요.', 'The display dims after five idle minutes by default. The first tap restores the brightness. Set the delay to 1–120 minutes or choose 0 to turn dimming off.'),
+      label('‘디버깅’을 켜면 카메라와 소리를 모의 처리해요. 실제로 쓸 때는 끄고 이어폰과 마이크가 각각 연결됐는지 확인해요. SSH 관리는 두 모드에서 모두 가능해요.', 'Debugging simulates the camera and audio during maintenance. Turn it off to use the real devices, then check both the earpiece and microphone. Owner SSH works in both modes.'),
+      label('화면 모드와 글자 크기, 소리와 마이크 증폭을 바꿔요. 자동 모드는 대구의 일출과 일몰을 따라요. 기본 5분 뒤 어두워진 화면은 처음 누르면 밝아져요. 0분을 고르면 계속 밝게 유지돼요.', 'Set the theme, text size, volume and microphone gain. Auto follows sunrise and sunset in Daegu. By default, the screen dims after five idle minutes. Tap once to wake it or choose 0 to disable dimming.'),
       label('AI 지원에서 ‘잘 안돼요’로 몇 번 연속 답하면 ‘깊은 사고’를 제안할지 정해요. 기본은 2회예요. 1~10회로 바꾸거나 0회로 제안만 끌 수 있어요.', 'Choose how many times in a row you answer “It didn’t work” before phone help offers Deep thinking. Choose 1–10 replies (default 2), or 0 to turn off suggestions.')
     ],
     related: 'voice', action: label('AI 목소리 설정 열기', 'Explore voice settings'),
@@ -310,7 +310,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.2.0-wifi';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.2.0-usb';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);

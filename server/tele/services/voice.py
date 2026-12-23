@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 
 from .common import ServiceError, api_key, openai
+from .usb_audio import UsbAudio, audio_command
 
 logger = logging.getLogger(__name__)
 _MIC_ERROR = "마이크를 사용할 수 없어요. 연결을 확인해 주세요."
@@ -128,6 +129,8 @@ class Voice:
     def __init__(self, env):
         self.env = env
         self.mock = env.get("TELE_MOCK_AUDIO") == "1" or env.get("TELE_OFFLINE") == "1"
+        self.usb_audio = UsbAudio() if not self.mock and env.get("TELE_AUDIO_DEVICE") == "usb" else None
+        self._source = None
         self.last_pcm = b""
         self.last_spoken = ""
         self._lock = threading.Lock()
@@ -168,12 +171,20 @@ class Voice:
             if self._recording:
                 raise ServiceError("이미 듣고 있어요.")
             if not self.mock:
+                if self.usb_audio:
+                    self._source = self.usb_audio.current.source
+                    if not self._source:
+                        raise ServiceError("USB 마이크가 연결되지 않았어요. 이어폰을 확인해 주세요.")
+                    command = ["timeout", "--foreground", "-k", "2", "-s", "INT", "90",
+                               *audio_command("arecord", 16000, self._source)]
+                else:
+                    command = ["arecord", "-q", "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", "16000", "-d", "90"]
                 try:
                     # 파이프가 가득 차서 녹음이 멎지 않도록 익명 임시 파일로 받아요.
                     self._stream = tempfile.TemporaryFile()
                     self._recorder = subprocess.Popen(
-                        ["arecord", "-q", "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", "16000", "-d", "90"],
-                        stdout=self._stream, stderr=subprocess.DEVNULL,
+                        command,
+                        stdout=self._stream, stderr=subprocess.PIPE if self.usb_audio else subprocess.DEVNULL,
                     )
                 except OSError:
                     if self._stream is not None:
@@ -181,40 +192,53 @@ class Voice:
                     raise ServiceError(_MIC_ERROR) from None
             self._recording = True
 
-    def _finish(self, discard: bool) -> bytes:
+    def end_capture(self, *, discard=False):
+        """Stop the microphone now and return the work that drains its pipe."""
         with self._lock:
             if not self._recording:
                 if discard:
-                    return b""
+                    return lambda: b""
                 raise ServiceError("말하기를 먼저 눌러 주세요.")
             self._recording = False
             if self.mock:
-                return b"" if discard else _MOCK_WAV
-            capture, stream = self._recorder, self._stream
+                return lambda: b"" if discard else _MOCK_WAV
+            capture, stream, source = self._recorder, self._stream, self._source
             self._recorder = self._stream = None
+            ended = capture.poll() is not None
+            if not ended:
+                capture.send_signal(signal.SIGINT)
+
+        def collect():
             with stream:
-                if capture.poll() is None:
-                    capture.send_signal(signal.SIGINT)
-                    try:
-                        capture.wait(timeout=1)
-                    except subprocess.TimeoutExpired:
-                        capture.kill()
-                        capture.wait()
+                try:
+                    result = capture.communicate(timeout=1)
+                except subprocess.TimeoutExpired:
+                    capture.kill()
+                    result = capture.communicate()
                 if discard:
                     return b""
                 stream.seek(0)
                 pcm = stream.read()
+                if self.usb_audio:
+                    # pw-record 1.4는 정상적인 SIGINT에도 1을 반환해요. 조기 종료와 분리 오류는 버려요.
+                    stopped = not ended and capture.returncode in (0, 1)
+                    timed_out = capture.returncode == 124 and len(pcm) >= 89 * 32000
+                    failure = capture.returncode != 0 and result[1]
+                    if failure or not (stopped or timed_out) or self.usb_audio.current.source != source:
+                        raise ServiceError("녹음이 끊겼어요. 이어폰을 연결하고 다시 말씀해 주세요.")
                 if not pcm:
                     raise ServiceError(_MIC_ERROR)
                 if len(pcm) < 6400:
                     raise ServiceError("너무 짧았어요. 한 번 더 말씀해 주세요.")
                 return _wav(pcm, 16000)
 
+        return collect
+
     def stop_recording(self) -> bytes:
-        return self._finish(False)
+        return self.end_capture()()
 
     def cancel_recording(self) -> None:
-        self._finish(True)
+        self.end_capture(discard=True)()
 
     def transcribe(self, wav: bytes, language: str = "ko", *, scenario: str = "") -> str:
         if not wav or len(wav) > 25_000_000:
@@ -260,6 +284,9 @@ class Voice:
         with self._lock:
             if self._recording or not ai_volume:
                 return
+            sink = self.usb_audio.current.sink if self.usb_audio else None
+            if self.usb_audio and not sink:
+                raise ServiceError("USB 이어폰이 연결되지 않았어요. 화면의 글을 읽어 주세요.")
             if self.mock and (tts_engine == "openai" or not self.local_synthesis_enabled):
                 length = round(len(_TONE) / 2 * 100 / ai_speed) * 2
                 self.last_pcm = _scale_pcm((_TONE * 2)[:length], ai_volume)
@@ -270,7 +297,7 @@ class Voice:
                 self._synthesizing = cancelled
         if tts_engine == "local":
             try:
-                self._speak_local(text[:1000], voice, ai_speed, ai_volume, cancelled)
+                self._speak_local(text[:1000], voice, ai_speed, ai_volume, cancelled, sink)
             finally:
                 with self._lock:
                     if self._synthesizing is cancelled:
@@ -288,9 +315,9 @@ class Voice:
                 if self._connection is connection:
                     self._connection = None
             connection.close(timeout=1)
-        self._play(pcm, ai_volume, cancelled)
+        self._play(pcm, ai_volume, cancelled, sink)
 
-    def _speak_local(self, text, voice, speed, volume, cancelled):
+    def _speak_local(self, text, voice, speed, volume, cancelled, sink):
         try:
             from .local_tts import PRESETS, SAMPLE_RATE
 
@@ -313,7 +340,7 @@ class Voice:
                     if self.mock:
                         sample.extend(_scale_pcm(pcm, volume))
                     else:
-                        previous = playback.submit(self._play, pcm, volume, cancelled)
+                        previous = playback.submit(self._play, pcm, volume, cancelled, sink)
                 if previous is not None:
                     previous.result()
                 elif not sample:
@@ -327,7 +354,7 @@ class Voice:
                     raise
                 raise ServiceError("기기에서 목소리를 만들 수 없어요. 화면의 글을 읽어 주세요.") from None
 
-    def _play(self, pcm, ai_volume, cancelled):
+    def _play(self, pcm, ai_volume, cancelled, sink=None):
         if cancelled.is_set():
             return
         player = None
@@ -335,8 +362,15 @@ class Voice:
             with self._lock:
                 if cancelled.is_set() or self._recording:
                     return
+                if self.usb_audio:
+                    sink = sink or self.usb_audio.current.sink
+                    if not sink or sink != self.usb_audio.current.sink:
+                        raise ServiceError(_AUDIO_ERROR)
+                    command = audio_command("aplay", 24000, sink)
+                else:
+                    command = ["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", "24000"]
                 player = self._player = subprocess.Popen(
-                    ["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", "24000"],
+                    command,
                     stdin=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 )
             player.communicate(_scale_pcm(pcm, ai_volume), timeout=130)

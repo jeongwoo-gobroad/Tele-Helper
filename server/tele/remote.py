@@ -23,6 +23,7 @@ from av import AudioFrame, AudioResampler, VideoFrame
 
 from .helper import helper_name, with_particle
 from .services import ServiceError
+from .services.usb_audio import audio_command
 from .vision import HEIGHT, WIDTH
 
 
@@ -80,6 +81,7 @@ class Screen(VideoStreamTrack):
 class Transcripts:
     def __init__(self, services, record):
         self.services = services
+        self.audio = CallAudio(services)
         self.record = record
         self.buffers = {"user": bytearray(), "assistant": bytearray()}
         self.tasks = set()
@@ -121,18 +123,13 @@ class Transcripts:
         await asyncio.gather(*self.tasks, return_exceptions=True)
 
 
-async def alsa(program):
+async def alsa(program, serial=None):
+    if serial is None:
+        command = [program, "-q", "-t", "raw", "-f", "S16_LE", "-r", "16000", "-c", "1"]
+    else:
+        command = audio_command(program, 16000, serial)
     return await asyncio.create_subprocess_exec(
-        program,
-        "-q",
-        "-t",
-        "raw",
-        "-f",
-        "S16_LE",
-        "-r",
-        "16000",
-        "-c",
-        "1",
+        *command,
         stdin=asyncio.subprocess.PIPE
         if program == "aplay"
         else asyncio.subprocess.DEVNULL,
@@ -148,11 +145,69 @@ async def terminate(process):
         try:
             process.terminate()
             await asyncio.wait_for(process.wait(), 1)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             process.kill()
             await process.wait()
         except ProcessLookupError:
             pass
+
+
+class CallAudio:
+    def __init__(self, services):
+        self.monitor = None if services.mock else getattr(services, "usb_audio", None)
+        # 통화 도중 새로 꽂은 마이크로는 녹음을 시작하지 않아요.
+        self.initial = self.monitor.current if self.monitor is not None else None
+        self.failed = set()
+        self.processes = {}
+
+    def changed(self, side):
+        if self.monitor is None:
+            return False
+        target = getattr(self.initial, side)
+        return type(target) is not int or target <= 0 or getattr(self.monitor.current, side) != target
+
+    def warning(self):
+        if self.monitor is None:
+            return ""
+        missing = [label for side, label in (("source", "마이크"), ("sink", "이어폰"))
+                   if side in self.failed or self.changed(side)]
+        if not missing:
+            return ""
+        target = with_particle("와 ".join(missing), "을/를")
+        return f"{target} 쓸 수 없어요. 이어폰을 연결한 뒤 통화를 다시 시작해 주세요."
+
+    async def open(self, side):
+        if side in self.failed or self.changed(side):
+            raise OSError
+        if side not in self.processes:
+            program = "arecord" if side == "source" else "aplay"
+            if self.monitor is None:
+                self.processes[side] = await alsa(program)
+            else:
+                self.processes[side] = await alsa(program, getattr(self.initial, side))
+                if side in self.failed or self.changed(side):
+                    raise OSError
+        return self.processes[side]
+
+    async def stop(self, side):
+        await terminate(self.processes.pop(side, None))
+
+    async def fail(self, side, notice):
+        if side not in self.failed:
+            self.failed.add(side)
+            if self.monitor is not None:
+                notice(self.warning())
+            elif side == "source":
+                notice("마이크가 연결되지 않았어요. 화면을 보며 안내받을 수 있어요.")
+            else:
+                notice("스피커가 연결되지 않았어요. 아래 메모를 확인해 주세요.")
+        await self.stop(side)
+
+    async def check(self, notice):
+        # 상대가 말하지 않아 재생 작업이 대기 중일 때도 분리된 장치를 닫아요.
+        for side in ("source", "sink"):
+            if side not in self.failed and self.changed(side):
+                await self.fail(side, notice)
 
 
 class Microphone(AudioStreamTrack):
@@ -160,7 +215,7 @@ class Microphone(AudioStreamTrack):
         super().__init__()
         self.stopped = stopped
         self.pts = 0
-        self.process = None
+        self.audio = getattr(log, "audio", None) or CallAudio(log.services)
         self.log = log
         self.notice = notice
         self.mock = log.services.mock
@@ -173,17 +228,18 @@ class Microphone(AudioStreamTrack):
             self.start = time.monotonic()
         if not self.mock:
             try:
-                if not self.process:
-                    self.process = await alsa("arecord")
-                pcm = await asyncio.wait_for(self.process.stdout.readexactly(640), 2)
+                process = await self.audio.open("source")
+                pcm = await asyncio.wait_for(process.stdout.readexactly(640), 2)
                 if self.stopped.is_set():
                     raise MediaStreamError
+                if "source" in self.audio.failed or self.audio.changed("source"):
+                    raise OSError
                 self.log.feed("user", pcm)
-            except (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError):
+            except (OSError, asyncio.IncompleteReadError, ServiceError):
+                if self.stopped.is_set():
+                    raise MediaStreamError from None
                 self.mock = True
-                self.notice(
-                    "마이크가 연결되지 않았어요. 화면을 보며 안내받을 수 있어요."
-                )
+                await self.audio.fail("source", self.notice)
         if self.mock:
             await asyncio.sleep(
                 max(0.001, self.start + self.pts / 16000 - time.monotonic())
@@ -199,7 +255,7 @@ class Microphone(AudioStreamTrack):
 
 
 async def listen(track, log, notice):
-    process = None
+    audio = getattr(log, "audio", None) or CallAudio(log.services)
     sampler = AudioResampler(format="s16", layout="mono", rate=16000)
     silent = log.services.mock
     try:
@@ -210,17 +266,16 @@ async def listen(track, log, notice):
                 log.feed("assistant", pcm)
                 if not silent:
                     try:
-                        if process is None:
-                            process = await alsa("aplay")
+                        process = await audio.open("sink")
                         process.stdin.write(pcm)
                         await process.stdin.drain()
-                    except (OSError, ConnectionError):
+                    except (OSError, ServiceError):
                         silent = True
-                        notice("스피커가 연결되지 않았어요. 아래 메모를 확인해 주세요.")
+                        await audio.fail("sink", notice)
     except MediaStreamError:
         pass
     finally:
-        await terminate(process)
+        await audio.stop("sink")
 
 
 class Remote:
@@ -290,7 +345,7 @@ class Remote:
                 return
             self.connected = True
             self.guide = channel
-            self.notice(f"{with_particle(self.helper_name, '과/와')} 연결됐어요.")
+            self.notice(log.audio.warning() or f"{with_particle(self.helper_name, '과/와')} 연결됐어요.")
             channel.on("message", lambda raw: self.receive(channel, raw))
             channel.on("close", self.stopped.set)
 
@@ -318,6 +373,7 @@ class Remote:
                     not self.connected and time.monotonic() - start > 22
                 ):
                     break
+                await log.audio.check(self.notice)
                 if self.guide and self.guide.readyState == "open" and time.monotonic() >= next_grid:
                     next_grid = time.monotonic() + 0.45
                     view = self.camera.view
@@ -338,7 +394,7 @@ class Remote:
             self.stopped.set()
             for task in tasks:
                 task.cancel()
-            await terminate(mic.process)
+            await log.audio.stop("source")
             await asyncio.gather(*tasks, return_exceptions=True)
             await pc.close()
             self.camera.close()
@@ -379,7 +435,7 @@ class Remote:
                 asyncio.run(self.call(offer))
         except ServiceError as error:
             self.notice(str(error))
-        except Exception:
+        except Exception:  # noqa: BLE001 - 통화 경계에서 오류에 담긴 연결 정보를 감춰요.
             self.notice("연결이 끊겼어요. 홈에서 다시 시작해 주세요.")
         finally:
             self.camera.close()

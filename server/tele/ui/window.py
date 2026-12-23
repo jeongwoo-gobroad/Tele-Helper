@@ -756,9 +756,16 @@ class Window(QWidget):
         t, p = self.theme, self.p
         self._shell("설정")
         self.body.setSpacing(p(12))
-        self._status("바꾸면 바로 저장돼요.")
-        self.status.setAlignment(LEFT)
-        self.status.setFont(t.font(24))
+        devices = row(gap=p(16))
+        self.debug_box = ReplyOption(t, "debugging", 180)
+        self.debug_box.setFixedHeight(p(78))
+        self.debug_box.setChecked(getattr(self.backend, "mock", False))
+        self.debug_box.setEnabled(not getattr(self.backend, "offline", False))
+        self.debug_box.clicked.connect(self._set_debugging)
+        devices.addWidget(self.debug_box)
+        self.status = t.label(self._device_note(), 22, SUBTLE, True, LEFT)
+        devices.addWidget(self.status, 1)
+        self.body.addLayout(devices)
         appearance = t.panel()
         body = column(appearance, p(18), p(10))
         line = row(gap=p(12))
@@ -810,6 +817,18 @@ class Window(QWidget):
                                    name="ai-voice", image="voice", width=266, size=26), 13)
         actions.addWidget(t.button("완료", self._home, tone="primary", name="done"), 7)
         self.body.addLayout(actions)
+
+    def _device_note(self):
+        if getattr(self.backend, "offline", False):
+            return "오프라인 연습 중에는 모의 장치를 써요."
+        if getattr(self.backend, "mock", False):
+            return "SSH 업데이트용 모의 입력\n끄면 실제 카메라와 소리를 써요."
+        usb = getattr(self.backend, "usb", None)
+        return "실제 입출력 모드\n" + (usb.status if usb else "기본 소리 장치 사용")
+
+    def _set_debugging(self, checked):
+        self.backend.action("settings", {"debugging": checked})
+        self.debug_box.setChecked(getattr(self.backend, "mock", False))
 
     def _wifi_settings(self):
         self.step = "wifi"
@@ -1054,6 +1073,10 @@ class Window(QWidget):
             self.status.setVisible(bool(text))
 
     def _event(self, kind, data):
+        if kind == "usb":
+            if self.mode == "settings" and not self.step and self.status:
+                self._message(self._device_note())
+            return
         if kind == "settings":
             changed = {key for key, value in data.items() if self.prefs.get(key) != value}
             self.prefs.update(data)
@@ -1068,7 +1091,7 @@ class Window(QWidget):
                     else:
                         self._message("")
                         self._sync_sample()
-                elif changed & {"font", "theme"}:
+                elif changed & {"font", "theme", "debugging"}:
                     self._settings()
                 else:
                     self._show_values()

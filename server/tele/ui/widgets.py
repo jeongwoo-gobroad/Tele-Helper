@@ -251,6 +251,7 @@ def practice_button(style, name, title, hint, selected, callback):
 
 class ReplyOption(QCheckBox):
     OPTIONS = {
+        "debugging": ("디버깅", "SSH 업데이트 중에는 카메라와 소리를 모의 처리해요. 끄면 실제 장치를 써요."),
         "web-reference": ("웹 참고", "선택하면 인터넷에서 찾아보고 답해요."),
         "deep": ("깊은 사고", "선택하면 더 깊이 생각해요. 답을 받는 데 시간이 더 걸릴 수 있어요."),
     }

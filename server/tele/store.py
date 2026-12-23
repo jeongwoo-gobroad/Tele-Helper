@@ -9,6 +9,7 @@ from pathlib import Path
 VOICES = ("marin", "cedar", "alloy", "coral", "ash", "sage")
 LOCAL_VOICES = ("seoyeon", "minjun", "jihoon")
 DEFAULTS = {
+    "debugging": None,
     "font": 100, "volume": 70, "gain": 100, "theme": "light", "idle_minutes": 5,
     "tts_engine": "local", "ai_speed": 100, "ai_volume": 100, "ai_voice": "seoyeon", "deep_after": 2,
 }
@@ -51,6 +52,9 @@ class Store:
                 db.execute("ALTER TABLE settings ADD COLUMN tts_engine TEXT NOT NULL DEFAULT 'local'")
             if "deep_after" not in columns:
                 db.execute("ALTER TABLE settings ADD COLUMN deep_after INTEGER NOT NULL DEFAULT 2")
+            if "debugging" not in columns:
+                # 처음 직접 고르기 전까지는 기존 카메라·음성 설정을 그대로 써요.
+                db.execute("ALTER TABLE settings ADD COLUMN debugging INTEGER")
         path.chmod(0o600)
 
     def run(self, sql, *values):
@@ -65,12 +69,14 @@ class Store:
 
     def _stored(self):
         data = self.run(
-            "SELECT font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,local_voice,tts_engine,deep_after "
+            "SELECT font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,local_voice,tts_engine,deep_after,debugging "
             "FROM settings WHERE id=1"
         )
         values = data[0] if data else dict(DEFAULTS, ai_voice=None, local_voice=None)
         if values["tts_engine"] != "openai":
             values["tts_engine"] = "local"
+        if values["debugging"] is not None:
+            values["debugging"] = bool(values["debugging"])
         return values
 
     @staticmethod
@@ -88,6 +94,8 @@ class Store:
 
     def update(self, data):
         values = self._stored()
+        if type(data.get("debugging")) is bool:
+            values["debugging"] = data["debugging"]
         if data.get("theme") in ("light", "dark", "auto"):
             values["theme"] = data["theme"]
         # 목소리를 고르기 전에는 NULL로 두어 다른 설정을 바꿔도 환경값을 따릅니다.
@@ -103,11 +111,11 @@ class Store:
                     values[key] = (values[key] + 5) // 10 * 10
         self.run(
             "INSERT OR REPLACE INTO settings "
-            "(id,font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,local_voice,tts_engine,deep_after)"
-            " VALUES (1,?,?,?,?,?,?,?,?,?,?,?)",
+            "(id,font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,local_voice,tts_engine,deep_after,debugging)"
+            " VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?)",
             values["font"], values["volume"], values["gain"],
             values["theme"], values["idle_minutes"], values["ai_speed"], values["ai_volume"],
-            values["ai_voice"], values["local_voice"], values["tts_engine"], values["deep_after"],
+            values["ai_voice"], values["local_voice"], values["tts_engine"], values["deep_after"], values["debugging"],
         )
         return self.preferences()
 

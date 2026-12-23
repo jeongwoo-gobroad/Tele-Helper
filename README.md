@@ -23,6 +23,8 @@ Available on `main` after the 1.2.0 release. Preview the [Wi-Fi settings](https:
 
 ## Using the device
 
+Enable **설정 → 디버깅** (Settings → Debugging) for simulated camera and audio during SSH maintenance. Clear the checkbox to use the camera and real audio. The choice takes effect immediately and survives restarts. Owner SSH remains separate in both modes. After plugging in a [USB headset](docs/hardware.md#usb-이어폰과-마이크), check for **연결됨** (connected) beside both the earpiece and microphone.
+
 Check the Wi-Fi signal in the top bar. To switch networks, open **설정 → 와이파이** (Settings → Wi-Fi), select a network, then tap **연결하기** (Connect). A [touch keyboard](docs/ui.md#와이파이-연결하기) appears when a password is needed. End any screen sharing before entering a password. The signal shows the Pi’s link to the router. An internet connection is still needed for online services.
 
 At startup the app looks for the last protected network you connected to in Settings. If the name and security type match, it prefers that network even if the Pi is on another Wi-Fi network. If it is out of range, the current connection stays in place. Tap **앱 시작 때 연결** to remember an already connected protected network. **자동 연결 해제** clears the app’s saved choice and any password it stored. NetworkManager keeps its own saved networks and may still reconnect. The app never chooses an open network for automatic connection.
@@ -89,7 +91,7 @@ The same scripts install [Kitten TTS 2 Mini](https://huggingface.co/KittenML/kit
 
 For touchscreen shutdown, `sudo sh deploy/poweroff.sh` authorizes the current account to run the exact command `/usr/bin/systemctl poweroff` without a password. Review `/etc/sudoers.d/tele-helper-poweroff` before deploying a shared device.
 
-The example environment starts with mock inputs and offline AI. Set `OPENAI_API_KEY`, `TELE_SITE` and `TELE_DEVICE_TOKEN` in `~/tele/.env`. Configure the [helper site](client/README.md). Set `TELE_OFFLINE=0` to enable paid AI requests. After attaching hardware, independently switch `TELE_MOCK_CAMERA` and `TELE_MOCK_AUDIO` to `0`. Restart with `systemctl --user restart tele-helper`. [Gmail setup](docs/services.md) requires the sender’s permission. Mock audio and offline mode block outgoing mail.
+The example environment starts with mock inputs and offline AI. Set `OPENAI_API_KEY`, `TELE_SITE` and `TELE_DEVICE_TOKEN` in `~/tele/.env`. Configure the [helper site](client/README.md). Set `TELE_OFFLINE=0` to enable paid AI requests and restart with `systemctl --user restart tele-helper`. Then clear Debugging in Settings. This saved choice takes precedence over the initial `TELE_MOCK_CAMERA` and `TELE_MOCK_AUDIO` flags. Offline mode keeps simulation on. Use `TELE_AUDIO_DEVICE=usb` for a digital USB headset with PipeWire or `default` for the existing ALSA route. [Gmail setup](docs/services.md) requires the sender’s permission. Mock audio and offline mode block outgoing mail.
 
 ## Privacy and testing
 

@@ -3,6 +3,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
+from PyQt6 import sip
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtGui import QImage
 
@@ -45,9 +46,8 @@ class Controller(QObject):
         self.helper_name = helper_name(self.services.env)
         self.assist_search = self.services.env.get("TELE_OFFLINE") != "1"
         self.db = Store(db_path, default_voice=self.services.env.get("TELE_VOICE"))
-        self.mock_camera = self.services.env.get("TELE_MOCK_CAMERA", "1") == "1"
-        self.mock = self.mock_camera or self.services.mock
         self.preferences = self.db.preferences()
+        self.offline = self.services.env.get("TELE_OFFLINE") == "1"
         self.mode = ""
         self.generation = 0
         self.messages = []
@@ -65,9 +65,43 @@ class Controller(QObject):
         self.timer = QTimer(self)
         self.timer.setInterval(66)
         self.timer.timeout.connect(self._preview)
+        self.usb_timer = QTimer(self)
+        self.usb_timer.setInterval(2000)
+        self.usb_timer.timeout.connect(self._poll_usb)
+        self.usb_job = None
+        self._configure_devices()
+
+    def _configure_devices(self):
+        self.usb_timer.stop()
+        choice = self.preferences["debugging"]
+        if choice is not None:
+            flag = "1" if choice or self.offline else "0"
+            env = dict(self.services.env, TELE_MOCK_CAMERA=flag, TELE_MOCK_AUDIO=flag)
+            env.setdefault("TELE_AUDIO_DEVICE", "usb")
+            self.services = Services(env)
+        self.mock_camera = self.services.env.get("TELE_MOCK_CAMERA", "1") == "1"
+        self.mock = self.mock_camera or self.services.mock
+        self.usb = getattr(self.services, "usb_audio", None)
         self._prepare_voice()
-        if not self.services.mock:
+        if self.usb:
+            self.usb_timer.start()
+            self._poll_usb()
+        elif not self.services.mock:
             self.audio.submit(audio_settings, self.preferences)
+
+    def _poll_usb(self):
+        usb = self.usb
+        if not usb or (self.usb_job and not self.usb_job.done()):
+            return
+        values = self.preferences.copy()
+
+        def refresh():
+            previous = usb.status
+            usb.refresh(values)
+            if self.usb is usb and usb.status != previous and not sip.isdeleted(self):
+                self.changed.emit("usb", {})
+
+        self.usb_job = self.work.submit(refresh)
 
     def _prepare_voice(self):
         # 낭독과 같은 작업 큐를 써서 첫 문장이 바로 와도 모델은 한 번만 열어요.
@@ -144,15 +178,16 @@ class Controller(QObject):
 
     def _speak(self, text, *, sample=False):
         generation = self.generation
+        services = self.services
         options = {key: self.preferences[key] for key in ("tts_engine", "ai_voice", "ai_speed", "ai_volume")}
 
         def play():
             if self.generation != generation:
                 return
-            self.services.speak(text, **options)
+            services.speak(text, **options)
             if sample:
-                message = "모의 입력 중이라 소리가 나지 않아요." if self.services.mock else "미리 듣기를 마쳤어요."
-                if self.services.mock and options["tts_engine"] == "local" and self.services.local_synthesis_enabled:
+                message = "모의 입력 중이라 소리가 나지 않아요." if services.mock else "미리 듣기를 마쳤어요."
+                if services.mock and options["tts_engine"] == "local" and services.local_synthesis_enabled:
                     message = "목소리를 만들었어요. 모의 모드라 소리는 나지 않아요."
                 return {"text": message, "busy": False}
 
@@ -251,7 +286,10 @@ class Controller(QObject):
             self.camera.close()
             self.camera = None
         self.services.stop_speaking()
-        self.services.cancel_recording()
+        if self.usb:
+            self.work.submit(self.services.end_capture(discard=True))
+        else:
+            self.services.cancel_recording()
         if mode in ("assist", "learn", "chat") and messages:
             self._store(mode, messages)
 
@@ -349,8 +387,10 @@ class Controller(QObject):
         topic = data["topic"].strip()
         self.changed.emit("status", {"text": "메일을 보내고 있어요.", "busy": True})
 
+        services = self.services
+
         def send():
-            self.services.reserve(topic, slot)
+            services.reserve(topic, slot)
             try:
                 self.db.save(
                     "reserve",
@@ -398,14 +438,19 @@ class Controller(QObject):
                     if self.lesson_state != "recording":
                         return
                     self.lesson_state = "ready"
-                wav = self.services.stop_recording()
+                services, generation = self.services, self.generation
+                collect = services.end_capture() if self.usb else None
+                wav = None if collect else services.stop_recording()
                 lang = self.lesson.get("language", "ko")
                 mode = self.mode
                 if mode == "learn":
                     self.lesson_state = "transcribing"
 
                 def transcribe():
-                    text = self.services.transcribe(wav, lang, scenario=mode)
+                    recording = collect() if collect else wav
+                    if generation != self.generation:
+                        return
+                    text = services.transcribe(recording, lang, scenario=mode)
                     return {"text": text}
 
                 self.changed.emit(
@@ -425,18 +470,30 @@ class Controller(QObject):
                 self._speak(samples.get(data.get("language"), "안녕하세요. 이 목소리로 안내해 드릴게요."), sample=True)
             elif name == "settings":
                 before = self.preferences
+                if "debugging" in data:
+                    if self.mode != "settings" or self.offline or type(data["debugging"]) is not bool:
+                        self.changed.emit("settings", before)
+                        return
+                    self.services.stop_speaking()
+                    self.generation += 1
+                    self.sample_job = None
                 if "tts_engine" in data and (self.mode != "settings" or
                         (self.sample_job and not self.sample_job.done())):
                     return
                 self.preferences = self.db.update(data)
-                if before["tts_engine"] != self.preferences["tts_engine"]:
+                if before["debugging"] != self.preferences["debugging"]:
+                    self._configure_devices()
+                elif before["tts_engine"] != self.preferences["tts_engine"]:
                     self._prepare_voice()
                 self.changed.emit("settings", self.preferences)
                 if not self.services.mock and any(
                     before[key] != self.preferences[key] for key in ("volume", "gain")
                 ):
-                    values = self.preferences.copy()
-                    self._run("volume", lambda: audio_settings(values), self.audio)
+                    if self.usb:
+                        self._poll_usb()
+                    else:
+                        values = self.preferences.copy()
+                        self._run("volume", lambda: audio_settings(values), self.audio)
             elif name == "shutdown":
                 if self.services.env.get("TELE_ALLOW_SHUTDOWN") != "1":
                     raise ServiceError("시험 모드에서는 전원이 꺼지지 않아요.")

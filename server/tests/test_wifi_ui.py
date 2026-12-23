@@ -7,10 +7,12 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtCore import QObject, QSize, Qt, pyqtSignal
+from PyQt6 import sip
+from PyQt6.QtCore import QObject, QSize, Qt, QThreadPool, pyqtSignal
 from PyQt6.QtGui import QFontDatabase
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QAbstractButton, QApplication, QLabel
@@ -81,6 +83,13 @@ class WifiUiTests(unittest.TestCase):
         folder = Path(self.enterContext(TemporaryDirectory()))
         self.store = WifiStore(folder / "state", folder / "config")
         self.radio = Radio()
+
+    def test_late_status_after_app_restart(self):
+        with patch.object(QThreadPool, "start") as submit:
+            monitor = WifiMonitor(SavedWifi(self.radio, self.store))
+            worker = submit.call_args.args[0]
+        sip.delete(monitor)
+        worker()
 
     def start(self, font=100):
         self.monitor = WifiMonitor(SavedWifi(self.radio, self.store))
