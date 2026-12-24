@@ -37,11 +37,16 @@ def parse_command(raw):
     if not isinstance(cmd, dict):
         return None
     kind = cmd.get("type")
+    version = {}
+    if "revision" in cmd and kind in ("point", "box", "clear"):
+        if type(cmd["revision"]) is not int or not 0 <= cmd["revision"] < 2**53:
+            return None
+        version["revision"] = cmd["revision"]
     if kind == "note":
         if isinstance(cmd.get("text"), str) and cmd["text"].strip():
             return {"type": kind, "text": cmd["text"].strip()[:140]}
     elif kind == "clear":
-        return {"type": kind}
+        return {"type": kind, **version}
     elif kind in ("box", "point"):
         keys = "xywh" if kind == "box" else "xy"
         if not all(type(cmd.get(k)) in (float, int) and 0 <= cmd[k] <= 1 for k in keys):
@@ -53,7 +58,7 @@ def parse_command(raw):
             or cmd["y"] + cmd["h"] > 1
         ):
             return None
-        return {"type": kind, **{k: cmd[k] for k in keys}}
+        return {"type": kind, **{k: cmd[k] for k in keys}, **version}
     return None
 
 
@@ -154,19 +159,39 @@ async def terminate(process):
 
 class CallAudio:
     def __init__(self, services):
+        self.mock = services.mock
         self.monitor = None if services.mock else getattr(services, "usb_audio", None)
         # 통화 도중 새로 꽂은 마이크로는 녹음을 시작하지 않아요.
         self.initial = self.monitor.current if self.monitor is not None else None
         self.failed = set()
         self.processes = {}
 
+    @staticmethod
+    async def wait_for_devices(services, stopped):
+        monitor = None if services.mock else getattr(services, "usb_audio", None)
+        # 첫 검색이나 양방향 프로필 전환 중 빈 목록을 통화가 끝날 때까지 고정하지 않아요.
+        deadline = time.monotonic() + 3
+        while getattr(monitor, "discovering", False) and not stopped.is_set() and time.monotonic() < deadline:
+            await asyncio.sleep(0.05)
+
     def changed(self, side):
         if self.monitor is None:
             return False
         target = getattr(self.initial, side)
-        return type(target) is not int or target <= 0 or getattr(self.monitor.current, side) != target
+        if type(target) is not int or target <= 0:
+            return True
+        current = getattr(self.monitor.current, side)
+        if current is not None:
+            return current != target
+        # 목록 조회 실패와 실제 분리를 구분해요. 이미 고정한 스트림만 다음 확인까지 유지해요.
+        failed_at = getattr(self.monitor, "probe_failed_at", None)
+        process = self.processes.get(side)
+        return (failed_at is None or time.monotonic() - failed_at >= 5
+                or process is None or process.returncode is not None)
 
     def warning(self):
+        if self.mock:
+            return "연습 모드라 서로 소리가 들리지 않아요. 화면과 메모로 안내받을 수 있어요."
         if self.monitor is None:
             return ""
         missing = [label for side, label in (("source", "마이크"), ("sink", "이어폰"))
@@ -219,34 +244,66 @@ class Microphone(AudioStreamTrack):
         self.log = log
         self.notice = notice
         self.mock = log.services.mock
-        self.start = None
+        self.next_frame = None
+        self.reading = None
+
+    def _discard_read(self):
+        task, self.reading = self.reading, None
+        if task and not task.cancel() and not task.cancelled():
+            task.exception()
+
+    def stop(self):
+        self._discard_read()
+        super().stop()
+
+    async def _read(self, process):
+        # 장치가 깨어날 때는 같은 읽기 작업을 기다리되 통화에는 20ms마다 무음을 보내요.
+        if self.stopped.is_set() or self.readyState == "ended":
+            await self.audio.stop("source")
+            raise MediaStreamError
+        if self.reading is None:
+            self.reading = asyncio.create_task(process.stdout.readexactly(640))
+            self.read_until = time.monotonic() + 5
+        task = self.reading
+        finished, _ = await asyncio.wait([task], timeout=max(0, self.next_frame - time.monotonic()))
+        if not finished:
+            if time.monotonic() >= self.read_until:
+                raise TimeoutError
+            return None
+        self.reading = None
+        if task.cancelled():
+            raise MediaStreamError
+        return task.result()
 
     async def recv(self):
-        if self.stopped.is_set():
+        if self.stopped.is_set() or self.readyState == "ended":
             raise MediaStreamError
-        if self.start is None:
-            self.start = time.monotonic()
+        if self.next_frame is None:
+            self.next_frame = time.monotonic() + 0.02
+        pcm = None
         if not self.mock:
             try:
                 process = await self.audio.open("source")
-                pcm = await asyncio.wait_for(process.stdout.readexactly(640), 2)
-                if self.stopped.is_set():
-                    raise MediaStreamError
-                if "source" in self.audio.failed or self.audio.changed("source"):
-                    raise OSError
-                self.log.feed("user", pcm)
+                pcm = await self._read(process)
             except (OSError, asyncio.IncompleteReadError, ServiceError):
+                self._discard_read()
                 if self.stopped.is_set():
                     raise MediaStreamError from None
                 self.mock = True
                 await self.audio.fail("source", self.notice)
-        if self.mock:
-            await asyncio.sleep(
-                max(0.001, self.start + self.pts / 16000 - time.monotonic())
-            )
-            pcm = bytes(640)
+        await asyncio.sleep(max(0, self.next_frame - time.monotonic()))
+        self.next_frame = max(self.next_frame + 0.02, time.monotonic())
+        if self.stopped.is_set() or self.readyState == "ended":
+            raise MediaStreamError
+        if pcm is not None:
+            if "source" in self.audio.failed or self.audio.changed("source"):
+                self.mock = True
+                await self.audio.fail("source", self.notice)
+                pcm = None
+            else:
+                self.log.feed("user", pcm)
         frame = AudioFrame(format="s16", layout="mono", samples=320)
-        frame.planes[0].update(pcm)
+        frame.planes[0].update(pcm if pcm is not None else bytes(640))
         frame.sample_rate = 16000
         frame.time_base = Fraction(1, 16000)
         frame.pts = self.pts
@@ -268,7 +325,7 @@ async def listen(track, log, notice):
                     try:
                         process = await audio.open("sink")
                         process.stdin.write(pcm)
-                        await process.stdin.drain()
+                        await asyncio.wait_for(process.stdin.drain(), 5)
                     except (OSError, ServiceError):
                         silent = True
                         await audio.fail("sink", notice)
@@ -291,6 +348,7 @@ class Remote:
         self.interrupt = None
         self.connected = False
         self.guide = None
+        self.guide_revision = None
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
 
@@ -322,12 +380,33 @@ class Remote:
             self.record(time.time(), "assistant", "메모 · " + command["text"])
             channel.send("note-ok")
         else:
-            self.camera.mark = None if kind == "clear" else command
+            revision = command.pop("revision", self.guide_revision)
+            if revision is not None and revision == self.guide_revision:
+                self.camera.apply_mark(None if kind == "clear" else command, revision)
+
+    def send_grid(self, last_grid):
+        view = self.camera.view
+        missing = {"type": "grid", "missing": True}
+        if view is None:
+            grid = missing
+            self.guide_revision = None
+        else:
+            if self.guide_revision is not None and self.guide_revision != view.revision:
+                # 이전 헬퍼도 확대 상태가 바뀌면 지난 표시를 지워요.
+                self.guide.send(json.dumps(missing))
+            self.guide_revision = view.revision
+            grid = {**view.geometry(), "revision": view.revision, "fullFrame": view.full_frame}
+        if grid != last_grid:
+            self.guide.send(json.dumps(grid))
+        return grid
 
     def record(self, timestamp, role, text):
         self.events.append((timestamp, {"role": role, "content": text}))
 
     async def call(self, offer):
+        await CallAudio.wait_for_devices(self.services, self.stopped)
+        if self.stopped.is_set():
+            return
         pc = RTCPeerConnection(
             RTCConfiguration(iceServers=[RTCIceServer("stun:stun.l.google.com:19302")])
         )
@@ -376,11 +455,7 @@ class Remote:
                 await log.audio.check(self.notice)
                 if self.guide and self.guide.readyState == "open" and time.monotonic() >= next_grid:
                     next_grid = time.monotonic() + 0.45
-                    view = self.camera.view
-                    grid = view.geometry() if view is not None else {"type": "grid", "missing": True}
-                    if grid != last_grid:
-                        self.guide.send(json.dumps(grid))
-                        last_grid = grid
+                    last_grid = self.send_grid(last_grid)
                 await asyncio.sleep(0.1)
             self.notice(
                 "연결이 끝났어요. 홈으로 돌아가 주세요."
@@ -392,6 +467,7 @@ class Remote:
         finally:
             self.interrupt = None
             self.stopped.set()
+            mic.stop()
             for task in tasks:
                 task.cancel()
             await log.audio.stop("source")

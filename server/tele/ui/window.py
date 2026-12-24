@@ -279,8 +279,8 @@ class Window(QWidget):
         if mode == "remote":
             self._confirm(
                 f"{with_particle(self.helper_name, '과/와')} 연결할까요?",
-                f"휴대전화 화면과 목소리가 {self.helper_name}에게 전달돼요. 대화는 AI가 글로 바꿔 "
-                "요약하고 지원 이력에 남겨요.\n\n비밀번호나 인증번호는 가려 주세요. "
+                f"카메라 화면과 목소리가 {self.helper_name}에게 전달돼요. 휴대전화를 찾지 못하면 "
+                "주변까지 보여요. 대화는 AI가 요약해 이력에 남겨요.\n\n비밀번호나 인증번호는 가려 주세요. "
                 "아래 홈을 누르면 공유가 끝나요.",
                 "동의하고 연결하기", self._connect,
             )
@@ -335,7 +335,7 @@ class Window(QWidget):
         self.body.addWidget(self.position_hint)
 
     def _connect(self):
-        self._shell(self._menu_title("remote"), "휴대전화 화면과 소리를 공유해요.")
+        self._shell(self._menu_title("remote"), "카메라 화면과 소리를 공유해요.")
         self._status("연결을 준비하고 있어요")
         self._phone(4)
         self.notes = Feed(self.theme)
@@ -477,12 +477,12 @@ class Window(QWidget):
         self.feed.setMinimumHeight(self.p(170))
         self.body.addWidget(self.feed, 3)
         if self.mode == "assist":
-            self._bubble("안내", "질문이나 진행 상황을 보낼 때 화면 사진도 AI에게 보내요. "
-                         "표시와 설명이 다르면 누르지 말고 ‘잘 안돼요’를 골라 주세요." if self.assist_search else
+            self._bubble("안내", "질문하거나 진행 버튼을 누르면 보이는 화면을 AI에게 보내요. "
+                         "휴대전화 주변도 함께 보일 수 있어요. 표시가 다르면 ‘잘 안돼요’를 눌러 주세요." if self.assist_search else
                          "연습용 답변이 나와요. 화면에 표시된 칸을 찾아보세요.")
         elif self.mode == "chat":
             self._bubble("안내", "‘웹 참고’를 누르면 인터넷에서 찾아봐요. "
-                         "고르지 않아도 어려운 질문은 찾아볼 수 있어요.")
+                         "오늘 날씨처럼 최신 정보가 필요할 때는 알아서 검색해요.")
         self._status()
         if self.mode == "assist":
             self._suggestion()
@@ -662,7 +662,7 @@ class Window(QWidget):
         if self.busy or self.recording or self.step in ("reviewing", "reviewed"):
             return
         if self.mode == "assist" and not self.phone_visible:
-            self._message("휴대전화가 화면에 보이면 다시 보내 주세요.", error=True)
+            self._message("카메라 화면이 나오면 다시 보내 주세요.", error=True)
             return
         if self.transcript:
             self.feed.discard(self.draft)
@@ -725,12 +725,14 @@ class Window(QWidget):
         edge = getattr(self.backend, "camera_edge", "") if self.phone_visible else ""
         hint = {"right": "휴대전화를 왼쪽으로 조금 옮겨 주세요.",
                 "left": "휴대전화를 오른쪽으로 조금 옮겨 주세요."}.get(edge, "")
+        if self.phone_visible and getattr(self.backend, "camera_full_frame", False):
+            hint = "카메라 전체 화면이에요. 주변도 함께 보여요."
         if hint != self.position_hint.text():
             self.position_hint.setText(hint)
             self.position_hint.setVisible(bool(hint))
         if not self.phone_visible:
             self.preview.setText("공유가 끝났어요." if self.mode == "remote" and self.status and "끝났어요" in self.status.text()
-                                 else "휴대전화 화면이 잘 보이도록 놓아 주세요.")
+                                 else "카메라 화면을 기다리고 있어요.")
             return
         self.preview.setPixmap(QPixmap.fromImage(image).scaled(
             self.preview.size(), Qt.AspectRatioMode.KeepAspectRatio,

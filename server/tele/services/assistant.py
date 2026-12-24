@@ -5,12 +5,12 @@ import json
 import math
 import re
 from collections.abc import Callable
-from datetime import date
 from urllib.parse import parse_qsl, urlsplit
 
 from ..guidance import marker_schema, valid_marker
 from . import lesson
 from .common import ServiceError, openai, stream_response
+from .current_info import chat_context
 
 
 _BASE = """
@@ -418,6 +418,7 @@ def _price_chart_supported(points, unit, refs) -> bool:
 
 
 def ask(env, mode: str, messages: list[dict], *, image: bytes | None = None, overlay: bytes | None = None,
+        full_frame: bool = False,
         grid: tuple[int, int] = (4, 8), language: str = "영어", level: str = "초급",
         situation: str = "인사하기", practice: str = "study", web_required: bool = False, deep: bool = False,
         on_text: Callable[[str], None] | None = None) -> dict:
@@ -429,8 +430,11 @@ def ask(env, mode: str, messages: list[dict], *, image: bytes | None = None, ove
     offline = env.get("TELE_OFFLINE") == "1"
     search = None
     shopping = False
+    live = False
     if mode == "assist":
-        if not image or grid not in _GRIDS or (not offline and (not overlay or image == overlay)):
+        landscape = full_frame and grid in {(2, 1), (4, 2), (4, 3), (8, 4), (8, 5), (8, 6), (8, 7)}
+        if (not image or (grid not in _GRIDS and not landscape)
+                or (not offline and (not overlay or image == overlay))):
             raise ServiceError("휴대전화 화면이 잘 보이도록 가운데에 놓아 주세요.")
         columns, rows = grid
         cells = [f"{chr(65 + col)}{row}" for col in range(columns) for row in range(1, rows + 1)]
@@ -441,7 +445,7 @@ def ask(env, mode: str, messages: list[dict], *, image: bytes | None = None, ove
                     return dict(answer, mode="none", text="잘하셨어요. 실제 휴대전화라면 사진 목록이 보일 거예요.")
                 return dict(answer, text="연습 화면이에요. 맨 위 줄 오른쪽의 분홍색 사진 그림을 눌러 보세요.", cell="D3")
             return dict(answer, text="연습 화면이에요. 표시한 칸에 손을 대 보세요.",
-                        cell="B3" if rows >= 3 else "B2")
+                        cell=f"B{min(rows, 3)}")
         search = "required"
         history[-1]["content"] = [
             {"type": "input_text", "text": history[-1]["content"]},
@@ -452,9 +456,11 @@ def ask(env, mode: str, messages: list[dict], *, image: bytes | None = None, ove
                 {"type": "input_image", "image_url": "data:image/jpeg;base64," + data, "detail": "high"}
             )
         prompt = f"""
-마크다운은 쓰지 마세요. 첫 번째 사진은 휴대전화 화면 원본이고 두 번째 사진은 같은 순간, 같은 영역의 격자
+마크다운은 쓰지 마세요. 첫 번째 사진은 휴대전화 또는 카메라 전체 화면이고 두 번째 사진은 같은 순간, 같은 영역의 격자
 사진입니다. 글자와 아이콘은 반드시 첫 번째 사진에서 읽고 위치만 두 번째 사진과
 대조하세요. 한 화면에 같은 글자나 모양이 여러 개라면 주변 항목과도 대조하세요.
+카메라 주변은 무시하고 휴대전화 안에서만 가리키세요. 전화기가 보이지 않거나 목표를
+구분하기 어려우면 표시하지 말고 화면을 잘 보이게 놓는 방법을 한 가지 알려 주세요.
 어르신이 '그거', '거기', '아까 그쪽'이라고 하시면 최근 사용자 발화부터 거슬러
 무엇을 어떻게 하려셨는지 찾으세요. 정정하신 말이 우선입니다. 앞서 AI가 추측한
 대상을 사용자가 고른 것으로 여기지 마세요. 메뉴 이름을 몰라 생김새나 원하는 결과로
@@ -511,14 +517,16 @@ cell은 빈 문자열입니다. 모른다고 하시면 한층 쉽게 설명하�
         prompt = _GUIDANCE_WEB + prompt
     elif mode == "chat":
         shopping = _shopping_query(history)
-        search = "required" if web_required or shopping else "auto"
+        live, context = chat_context(env, history)
+        live = live and not shopping
+        search = "required" if web_required or shopping or live else "auto"
         if offline:
             if search == "required":
                 raise ServiceError("연습 모드에서는 웹을 검색할 수 없어요.")
             return dict(answer, text="연습용 예시예요. 사과 두 개와 배 세 개를 비교해 볼게요.",
                         chart=[{"label": "사과", "value": 2}, {"label": "배", "value": 3}], unit="개")
-        prompt = f"""
-오늘은 {date.today().isoformat()}입니다. 질문에 3문장 이내로 답하세요. 최신 정보,
+        prompt = context + """
+질문에 3문장 이내로 답하세요. 최신 정보,
 바뀔 수 있는 사실, 건강과 안전에 관한 내용이나 스스로 정확히 답하기 어려운 질문은
 웹에서 신뢰할 수 있는 자료를 확인하세요.
 읽기 쉬워질 때만 짧은 마크다운 제목, 굵은 글씨, 목록, 코드 표시를 쓰세요.
@@ -577,7 +585,7 @@ cell은 빈 문자열입니다. 모른다고 하시면 한층 쉽게 설명하�
 
     result, refs = _response(
         env, _BASE + prompt, history, schema, search=search, shopping=shopping,
-        guidance=mode == "assist", deep=deep is True, on_text=on_text,
+        guidance=mode == "assist", strict_search=live, deep=deep is True, on_text=on_text,
     )
     answer["text"] = result["text"].strip()
     if not answer["text"]:

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boxAt, readGeometry, rowCount } from "../app/grid.ts";
+import { boxAt, markForFrame, readGeometry, rowCount, sameFrame } from "../app/grid.ts";
 
 const region = { x: 35 / 480, y: 24 / 960, w: 410 / 480, h: 912 / 960 };
 const geometry = { type: "grid", ...region, columns: 4 };
@@ -39,4 +39,37 @@ test("distinguishes missing phones from invalid or unrelated messages", () => {
   for (const delta of [{ x: -1 }, { h: 1 }, { w: 0.01 }, { columns: 20 }, { type: "note" }])
     assert.equal(readGeometry(JSON.stringify({ ...geometry, ...delta })), undefined);
   assert.equal(readGeometry("{"), undefined);
+});
+
+test("allows a landscape camera frame while keeping letterbox margins unclickable", () => {
+  const wide = { type: "grid", x: 12 / 480, y: 352 / 960, w: 456 / 480, h: 256 / 960, columns: 4 };
+  assert.equal(readGeometry(JSON.stringify(wide)), undefined);
+  const camera = readGeometry(JSON.stringify({ ...wide, fullFrame: true, revision: 0 }));
+  assert.equal(camera.fullFrame, true);
+  assert.equal(rowCount(camera, camera.columns), 2);
+  assert.equal(boxAt(camera, 4, 0.5, 0.1), null);
+  const box = boxAt(camera, 4, 0.9, 0.6);
+  assert.ok(Math.abs(box.x + box.w - 468 / 480) < 1e-9);
+  assert.ok(Math.abs(box.y + box.h - 608 / 960) < 1e-9);
+  for (const change of [{ fullFrame: 1 }, { fullFrame: "true" }, { revision: -1 }, { revision: "1" },
+    { revision: null }, { revision: 1.5 }, { revision: 2 ** 53 }, { w: 0.00001 }])
+    assert.equal(readGeometry(JSON.stringify({ ...wide, fullFrame: true, ...change })), undefined);
+});
+
+test("clears marks on frame switches and tags new marks, including revision zero", () => {
+  const legacy = readGeometry(JSON.stringify(geometry));
+  const current = readGeometry(JSON.stringify({ ...geometry, revision: 0, fullFrame: false }));
+  assert.ok(sameFrame(legacy, { ...legacy, columns: 8 }));
+  assert.ok(sameFrame(current, { ...current, columns: 2 }));
+  for (const next of [null, legacy, { ...current, revision: 1 }, { ...current, fullFrame: true }])
+    assert.equal(sameFrame(current, next), false);
+
+  for (const mark of [
+    { type: "clear" },
+    { type: "point", x: 0.5, y: 0.3 },
+    { type: "box", ...boxAt(current, 4, 0.5, 0.3) },
+  ]) {
+    assert.deepEqual(markForFrame(legacy, mark), mark);
+    assert.deepEqual(markForFrame(current, mark), { ...mark, revision: 0 });
+  }
 });

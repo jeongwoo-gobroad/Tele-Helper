@@ -1,10 +1,16 @@
-# Tele Helper 1.2.0
+# Tele Helper 1.3.0
 
 [한국어](README.ko.md) · [Project page](https://jeongwoo-gobroad.github.io/Tele-Helper/) · [Helper sign-in](https://tele-helper.xoild.chatgpt.site/) · [3D assembly](https://tele-advisor.xoild.chatgpt.site/)
 
 Tele Helper lets an older adult ask a family member or AI for help with a smartphone. A Raspberry Pi shows a close-up of the phone in the rear dock. The helper highlights a spot on the image. The person at the device reaches in from the side and taps their own phone. No phone-side agent or OS control permission is needed.
 
 <img alt="Tele-Advisor Astra desktop enclosure, CAD rendering" src="docs/assets/astra.png" width="650">
+
+## What’s new in 1.3.0
+
+- **Camera view.** Family calls and AI guidance can use the whole camera image while the phone is being located, when it slips out of view or when detection is unavailable. Once found, the phone fills the preview with automatic leveling when its edges are clear. Switching views clears old marks. **Keep private items out of the entire camera view.**
+- **Two-way voice.** The [helper](client/README.md) can select a microphone or retry access during a call. The Pi waits for its [USB headset](docs/hardware.md#usb-이어폰과-마이크) to start and keeps the same input and output for that call.
+- **Current information.** AI chat automatically searches for weather, exchange rates and market prices even with **웹 참고** unchecked. Set an optional city or district on the Pi with `TELE_DEFAULT_REGION`.
 
 ## Wi-Fi update · 23 December 2026
 
@@ -33,12 +39,12 @@ Check the Wi-Fi signal in the top bar. To switch networks, open **설정 → 와
 
 At startup the app looks for the last protected network you connected to in Settings. If the name and security type match, it prefers that network even if the Pi is on another Wi-Fi network. If it is out of range, the current connection stays in place. Tap **앱 시작 때 연결** to remember an already connected protected network. **자동 연결 해제** clears the app’s saved choice and any password it stored. NetworkManager keeps its own saved networks and may still reconnect. The app never chooses an open network for automatic connection.
 
-1. The parent opens the family support tile and approves sharing on the touchscreen.
-2. The helper signs in from a PC or Mac and connects. Allow microphone access for two-way voice. The published helper is for the configured family account. A new household needs its own site and credentials.
-3. Point or highlight a cell. The grid follows the detected phone, ignoring the margins. Image detail determines whether to use 2, 4 or 8 columns. The row count keeps each cell close to square. The helper can override the column count. Send a short note to the bottom of the parent’s display. End sharing before entering private information.
+1. Connect the headset, check the entire camera view for private items, then open the family support tile and approve sharing on the touchscreen.
+2. The helper signs in from a PC or Mac and connects. Allow microphone access for two-way voice. If audio is blocked, check browser permissions. Use the microphone button to retry input or **소리 켜기** to resume playback. If the Pi loses a USB endpoint, reconnect the headset and start a new call. The published helper is for the configured family account. A new household needs its own site and credentials.
+3. Point or highlight a cell. The grid covers the current camera image or the detected phone, excluding margins. Image detail determines whether to use 2, 4 or 8 columns. The row count keeps each cell close to square. The helper can override the column count. If the view changes and the mark disappears, point again. Send a short note to the bottom of the parent’s display. End sharing before entering private information.
 4. Home or End sharing stops the call. A new call requires another tap on the device.
 
-The Korean touch UI also supports appointment requests via Gmail, step-by-step AI guidance, web-assisted questions with sources and charts, English and Japanese free conversation and eight study situations at three levels, local history, font and audio settings and confirmed shutdown. AI replies start with animated dots and appear progressively in one bubble. Speech uses the completed answer. Lessons show a flag, language and either the situation or 프리토킹 (free conversation). Choose light, dark or automatic colors based on sunrise and sunset in Daegu. Idle dimming defaults to five minutes. Select 1–120 minutes or zero to disable it. The first tap restores brightness. Appointment times are in Korea Standard Time. Sending a request does not confirm an appointment.
+The Korean touch UI also supports appointment requests via Gmail, step-by-step AI guidance, web-assisted questions with sources and charts, English and Japanese free conversation and eight study situations at three levels, local history, font and audio settings and confirmed shutdown. AI replies start with animated dots and appear progressively in one bubble. Speech uses the completed answer. Lessons show a flag, language and either the situation or 프리토킹 (free conversation). Choose light, dark or automatic colors based on locally calculated sunrise and sunset. Idle dimming defaults to five minutes. Select 1–120 minutes or zero to disable it. The first tap restores brightness. Appointment times are in Korea Standard Time. Sending a request does not confirm an appointment.
 
 [Touch guide](docs/ui.md) · [Models and Gmail](docs/services.md) · [Camera geometry](docs/hardware.md#camera-setup) · [Verification](docs/verification.md)
 
@@ -52,7 +58,9 @@ AI guidance can shade a grid cell with a border or draw a translucent circle cen
 
 GPT‑6 Luna uses medium reasoning for phone guidance and low reasoning for chat, language practice and reviews. An automatic lesson opener without web search uses `none`. [See the effort comparison](docs/benchmarks/effort.md). Select **깊은 사고** in any of these modes to use GPT‑6.2 Sol at high effort. This can take longer and cost more. Two consecutive **잘 안돼요** taps on one step prompt the user to opt in for the next request. Accepting does not resend the previous question. The threshold is adjustable from one to ten. Set it to zero to turn off suggestions.
 
-In AI chat, check **웹 참고** beside the microphone to require a search with sources. Otherwise AI can decide when to search. Shopping comparisons request live information, including quantities, shipping and membership conditions when available. Prices appear after the product source check. Verify any final price on the merchant’s page.
+In AI chat, check **웹 참고** beside the microphone to require a search with sources. Even when unchecked, the app requests a search for time-sensitive questions such as tomorrow’s weather, current exchange rates and shopping comparisons. The model can also search when needed for other questions. Shopping comparisons include quantities, shipping and membership conditions when available. Prices appear after the product source check. Verify any final price on the merchant’s page.
+
+For local questions, the place you name takes priority. A follow-up can use the place named earlier. If neither supplies a location, the app can use `TELE_DEFAULT_REGION` from the Pi’s private `~/tele/.env`. Enter only a city or district because the name can be sent to the AI and used in web searches. Restart the app after editing the file. The separate sunrise and sunset settings use `TELE_LATITUDE` and `TELE_LONGITUDE`.
 
 Chat replies show Markdown headings, emphasis, lists, quotes and code as they arrive and when you reopen them in history. Speech reads the finished reply without the formatting symbols. For [long conversations](docs/ui.md#긴-대화-읽기), hold the bar on the right for about half a second, then drag the wider blue handle up or down. Once you scroll, the rest of the reply can arrive without moving you to the bottom.
 
@@ -109,7 +117,7 @@ The [daily usage check](docs/benchmarks/day.md) exercises an hour of English and
 
 Sites handles sign-in and initial WebRTC signaling. Peers normally exchange video, audio, pointers and notes directly. When direct connections fail, the helper can load a trusted, short-lived TURN configuration in the browser for an encrypted relay call. The relay can see connection metadata. Its credentials stay out of Sites and the device. See [connection options](client/README.md).
 
-**Before sending a question or progress update, cover passwords, verification codes, payment details and private notifications.** For each online guidance request, the Pi sends OpenAI the conversation text and two JPEGs from the same frame. When edge detection is reliable, both use the same leveling correction. One shows the detected phone area at its original resolution for reading text and icons. The other has a grid for locating the target. The model is instructed to keep private details out of search queries. This does not redact the images or transcript. Camera and audio mocks alone still allow paid AI and search requests. Use `TELE_OFFLINE=1` for offline practice.
+**Before sharing or sending a guidance request, cover passwords, verification codes, payment details and private notifications. Remove private items around the phone as well.** The shared view can switch back to the full camera image during a call. For each online guidance question or progress update, the Pi sends OpenAI the conversation text and two JPEGs from the same frame. Both show the detected phone or, without a detection, the entire camera image. One retains the original detail for reading text and icons. The other has a grid for locating the target. Both use the same leveling correction when available. The model is instructed to keep private details out of search queries. This does not redact the images or transcript. Camera and audio mocks alone still allow paid AI and search requests. Use `TELE_OFFLINE=1` for offline practice.
 
 The app keeps transcripts, notes, summaries and preferences in `~/tele/state/sessions.sqlite3`, without an automatic expiry date. It does not add raw audio or frames to that history. Protect access to the device account as the database is unencrypted.
 

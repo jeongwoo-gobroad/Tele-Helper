@@ -58,28 +58,38 @@ nmcli general permissions
 
 ## 카메라 화면과 AI에 보내는 사진
 
-[영상 처리 코드](../server/tele/vision.py)는 휴대전화 경계 상자 안을 자른 뒤 비율을 유지하며 세로 480 × 960 영상에 넣고 바깥 여백을 단색으로 채웁니다. AI 안내와 헬퍼 웹의 자동 격자는 여백을 제외한 검출 영역에서 경계선 밀도에 따라 가로 2·4·8칸을 선택합니다. 세로 칸 수는 각 칸의 높이가 너비에 가장 가까워지도록 정합니다.
+1.3.0부터 [영상 처리 코드](../server/tele/vision.py)는 카메라가 보내는 첫 영상부터 화면을 보여 줍니다. 아래 규칙은 미리보기, 동의 후 시작한 가족 통화 영상, AI 지원에서 질문이나 진행 상황을 보낼 때의 사진에 공통으로 적용됩니다.
+
+| 카메라 상태 | 사용하는 영역 |
+|---|---|
+| 첫 인식을 기다리는 중, 휴대전화 미검출, 검출 모델 사용 불가 | 카메라에 잡힌 전체 화면을 씁니다. 직전 휴대전화의 기울기 보정값은 적용하지 않습니다. |
+| 휴대전화 검출 | 경계 상자 안을 잘라 크게 보여 줍니다. 테두리가 뚜렷하면 [수평과 원근을 보정](#휴대전화-수평-보정)합니다. |
+| 카메라 영상 자체가 없음 | 현재 표시를 지우고 새 위치 입력을 받지 않습니다. 카메라 연결을 확인하세요. |
+
+선택한 영역의 비율을 유지하며 세로 480 × 960 영상에 넣고 바깥 여백을 단색으로 채웁니다. AI 안내와 헬퍼 웹의 자동 격자는 여백을 제외한 영역에서 경계선 밀도에 따라 가로 2·4·8칸을 선택합니다. 세로 칸 수는 각 칸의 높이가 너비에 가장 가까워지도록 정합니다.
 
 온라인 AI 지원에서는 질문이나 진행 상황을 보낼 때마다 같은 프레임의 같은 영역으로 JPEG 두 장을 만듭니다. 두 사진 모두 바깥 여백을 제외합니다.
 
 | 사진 | 영상 처리 | 쓰임 |
 |---|---|---|
-| 원본 영역 `image` | 원본을 미리 축소하지 않고 수평을 보정합니다. 네 모서리를 모두 담아 가로·세로 픽셀 수가 달라질 수 있습니다. | 글씨와 아이콘을 읽습니다. |
-| 격자 사진 `overlay` | 미리보기의 휴대전화 영역에 격자와 칸 이름을 그립니다. | 누를 곳을 가리킬 칸이나 격자 교차점을 고릅니다. |
+| 원본 영역 `image` | 원본을 미리 축소하지 않습니다. 휴대전화 수평 보정 시 네 모서리를 모두 담아 가로·세로 픽셀 수가 달라질 수 있습니다. | 글씨와 아이콘을 읽습니다. |
+| 격자 사진 `overlay` | 미리보기에서 같은 영역에 격자와 칸 이름을 그립니다. | 누를 곳을 가리킬 칸이나 격자 교차점을 고릅니다. |
 
-기기는 전송 당시의 휴대전화 경계와 격자 크기를 이용해 [AI가 지정한 위치](services.md#ai-지원의-위치-표시)를 480 × 960 영상 좌표로 바꿉니다. `cell`이면 해당 칸을 반투명하게 채우고 테두리를 그립니다. `point`이면 고른 칸의 한 모서리를 중심으로 반투명 원을 그립니다. 4열 8행 격자에서 B3의 오른쪽 아래와 C4의 왼쪽 위는 같은 교차점입니다.
+기기는 전송 당시의 화면 영역과 격자 크기를 이용해 [AI가 지정한 위치](services.md#ai-지원의-위치-표시)를 480 × 960 영상 좌표로 바꿉니다. `cell`이면 해당 칸을 반투명하게 채우고 테두리를 그립니다. `point`이면 고른 칸의 한 모서리를 중심으로 반투명 원을 그립니다. 4열 8행 격자에서 B3의 오른쪽 아래와 C4의 왼쪽 위는 같은 교차점입니다.
+
+전체 화면과 휴대전화 확대 화면이 바뀌거나 이전 검출 상자와 새 상자의 겹침 비율이 크게 줄면 기기는 영역 번호(`revision`)를 올리고 이전 표시를 지웁니다. AI 응답이나 [가족이 보낸 위치](../client/README.md#guide-channel-and-phone-geometry)의 번호가 현재와 다르면 표시하지 않습니다. 손떨림 정도의 작은 변화는 같은 영역으로 봅니다.
 
 원의 반지름은 영상에서 칸의 짧은 변 길이를 3으로 나눠 14~42픽셀 범위로 제한하고 반올림합니다. 사각형과 원 모두 안쪽은 `opacity` 값만큼 색을 섞고, 가장자리는 흰색 바깥 선과 선택한 색의 안쪽 선을 겹쳐 그립니다. 이 설정은 가족 통화에서 헬퍼가 직접 그리는 표시에 적용되지 않습니다.
 
 `none`이거나 [해당 단계의 웹 검색과 HTTPS 출처 확인](services.md#휴대전화-지원의-조건부-검색)에 실패하면 위치를 표시하지 않습니다. 기다리는 중에 휴대전화를 옮기거나 화면이 바뀌면 안내와 실제 위치가 달라질 수 있습니다. 누르기 전에 이름과 모양을 다시 확인하세요.
 
-알림이나 손가락이 검출 영역 안에 들어올 수 있고 경계를 잘못 잡을 수도 있습니다. **질문이나 진행 상황을 보내기 전에 비밀번호, 인증번호, 결제 정보와 사적인 알림을 가리세요.** 카메라가 개인정보를 자동으로 가려 주지 않습니다.
+**통화나 AI 지원을 시작하기 전에는 휴대전화 주변을 치우고 비밀번호, 인증번호, 결제 정보와 사적인 알림을 가리세요.** 손으로 가리거나 휴대전화를 꺼내면서 검출이 끊기면 주변이 다시 보일 수 있습니다. 사진을 보낼 때마다 미리보기를 확인하세요. 카메라가 개인정보를 자동으로 가려 주지 않습니다.
 
 ## 휴대전화 검출
 
 Camera Module 3(IMX708)가 2304×1296 10비트 센서 모드를 지원하면 전체 화각을 사용해 1536×864로 줄입니다. 지원되는 카메라에서 연속 자동 초점과 근거리 범위를 켭니다. 모드가 없는 모듈은 기본 센서 설정을 사용합니다. 기기의 회전 설정은 유지됩니다.
 
-YOLO는 긴 변 640, 448, 224픽셀 순으로 검사하고 COCO 휴대전화 점수 0.25 이상인 중앙 세로 물체를 찾으면 멈춥니다. 좌우 경계 예측이 화면 폭의 0.8% 이하로 벗어나면 프레임 안으로 제한합니다. 더 많이 벗어나거나 위아래가 잘린 후보는 제외합니다. 가까운 위치에서 다시 검출하면 넓어진 쪽은 즉시 반영하고 좁아진 쪽만 이전 좌표와 섞어 떨림을 줄입니다. 휴대전화가 보이지 않으면 공유 영상을 비웁니다. 휴대전화의 네 모서리가 모두 보이도록 거치하세요.
+YOLO는 긴 변 640, 448, 224픽셀 순으로 검사하고 COCO 휴대전화 점수 0.25 이상인 중앙 세로 물체를 찾으면 멈춥니다. 좌우 경계 예측이 화면 폭의 0.8% 이하로 벗어나면 프레임 안으로 제한합니다. 더 많이 벗어나거나 위아래가 잘린 후보는 제외합니다. 가까운 위치에서 다시 검출하면 넓어진 쪽은 즉시 반영하고 좁아진 쪽만 이전 좌표와 섞어 떨림을 줄입니다. 휴대전화를 다시 찾으면 전체 화면에서 자동으로 확대 화면으로 돌아갑니다. 네 모서리가 모두 보이도록 거치하세요.
 
 모의 입력은 기준 휴대전화와 촬영 영역을 약 6 px/mm로 그립니다. 실제와 같은 YOLO 검출을 먼저 시도하고, 모의 입력에서만 가중치가 없거나 미검출이면 설계 경계를 사용합니다. [격자 계산과 시험](services.md#화면-비율과-밀도에-맞춘-격자)
 
@@ -93,7 +103,7 @@ YOLO는 긴 변 640, 448, 224픽셀 순으로 검사하고 COCO 휴대전화 점
 
 검출 영역이 원본 영상의 왼쪽이나 오른쪽 끝에 폭의 1% 이내로 다가가면 부모님 화면에서 반대 방향으로 조금 옮기도록 안내합니다. 여유가 3%를 넘거나 검출이 끊기면 문구를 숨깁니다. 이 안내는 카메라 화면 밖에 둡니다. 실제로 촬영되지 않은 부분은 복원할 수 없으므로 안내가 계속되면 카메라의 중심과 거치대 위치도 확인하세요.
 
-가중치가 없거나 테두리가 불명확한 경우, 선들의 방향이 충돌하는 경우, 예측한 회전이 ±9° 또는 기울기 차이가 ±5° 범위를 벗어난 경우에는 해당 검출 영역을 그대로 표시합니다. 전화기 자체가 검출되지 않으면 영상과 이전 표시를 지웁니다.
+가중치가 없거나 테두리가 불명확한 경우, 선들의 방향이 충돌하는 경우, 예측한 회전이 ±9° 또는 기울기 차이가 ±5° 범위를 벗어난 경우에는 해당 검출 영역을 그대로 표시합니다. 전화기 자체가 검출되지 않으면 이전 표시를 지우고 기울기 보정 없이 카메라 전체 화면을 보여 줍니다.
 
 설치 시 `python3 fetch_model.py`가 [합성 투영 데이터로 학습](../server/tele/train_level.py)하고 검증을 통과한 가중치를 `models/level-v1.xml`에 저장합니다. 실제 카메라 사진은 학습에 쓰지 않습니다. 기존 기기에서 이 모델만 다시 만들려면 `~/tele`에서 `python3 -m tele.train_level`을 실행한 뒤 `systemctl --user restart tele-helper`로 앱을 다시 시작하세요. [실기기와 합성 화면 측정](verification.md#휴대전화-수평-보정)
 
@@ -116,11 +126,22 @@ YOLO는 긴 변 640, 448, 224픽셀 순으로 검사하고 COCO 휴대전화 점
 
 확인한 Raspberry Pi 5에는 리눅스의 [snd-usb-audio](https://docs.kernel.org/sound/alsa-configuration.html#module-snd-usb-audio)가 설치돼 있습니다. 기기에 이어폰을 연결하기 전에는 모듈이 로드되지 않을 수 있습니다. [검증 범위](verification.md#usb-음성과-디버깅-전환)를 참고하세요.
 
+### 가족 통화의 USB 음성 경로
+
+1.3.0의 [통화 코드](../server/tele/remote.py)는 `TELE_AUDIO_DEVICE=usb`에서 녹음과 재생을 따로 관리합니다. 디버깅을 켜거나 오프라인 연습을 선택하면 실제 입출력을 열지 않습니다.
+
+- 통화를 시작할 때 장치 검색이나 양방향 프로필 전환이 진행 중이면 최대 3초 기다립니다. [PipeWire 장치](../server/tele/services/usb_audio.py)의 입력과 출력 각각을 `object.serial`로 고정합니다. 이때 없는 쪽은 해당 통화 동안 사용하지 않습니다.
+- 마이크가 깨어나는 동안 같은 읽기 작업을 유지하고 20밀리초 단위로 무음을 보냅니다. 입력이나 출력 대기가 5초를 넘으면 해당 방향을 중지합니다. 장치 목록 조회만 잠시 실패한 경우에는 실행 중인 스트림에 한해 최대 5초간 다음 확인을 기다립니다.
+- 실제 분리나 장치 번호 변경이 확인되면 해당 방향을 중지합니다. 다른 마이크나 스피커로 자동 전환하지 않습니다. 이어폰을 다시 꽂고 양쪽이 감지되면 공유에 다시 동의하고 새 통화를 시작하세요.
+- [헬퍼 웹](../client/README.md#브라우저에서-지원하기)의 마이크는 PC나 Mac에서 선택합니다. 브라우저 권한을 확인하고 통화 중에 다시 켤 수 있습니다. 양쪽 모두 소리가 들리는지는 각자 말을 주고받으며 확인하세요.
+
 ## Speech and cooling
 
 The device defaults to on-device speech. On the tested 8 GB Pi 5, the three language packs and model directory used about 92 MiB and the Python environment used another 344 MiB. The model uses three CPU threads. Leave room for airflow and check cooling with the enclosure fitted. In a back-to-back [synthesis check](verification.md#기기-낭독과-openai-전환), the Pi briefly reported a soft temperature limit.
 
 Use a digital USB Audio Class headset with microphone and a data-capable adapter. Check `arecord -l`, `aplay -l` and `wpctl status`. A dummy sink can accept audio without producing sound. With `TELE_OFFLINE=0`, clear Debugging in Settings, confirm both endpoints and try each language at low volume. Verify speech intelligibility and that recording stops playback.
+
+In USB mode a family call waits briefly for device discovery, then pins the Pi’s microphone and output separately. If either disappears, that direction stops. Reconnect the headset and start a new call with fresh consent. The helper can retry microphone permission or switch the computer’s input during the current call.
 
 ## Camera setup
 
@@ -130,6 +151,8 @@ Put the phone in the rear dock facing the camera on the back of the front displa
 
 Check all four corners with a non-sensitive test screen. Configure the OS display orientation separately from `TELE_ROTATION` (90° by default, 270° for an inverted mount). Verify text focus, screen reflections, finger occlusion, phone removal and pointer alignment on real hardware. The supplied CAD checks and mock camera cannot establish real-world detection accuracy or mechanical safety.
 
-Each live detection feeds edge features to a small network trained on synthetic projections on the Pi. It estimates roll and perspective independently of the mount setting. Unreliable estimates leave the crop unchanged. The output canvas fits all four transformed corners without sampling outside the crop. If the box approaches a side of the sensor frame, a local prompt below the preview indicates which way to move the phone. The preview, family video and both guidance JPEGs use the same corrected crop. The Pi sends it at native detail and as a gridded copy from the preview, both without the outer margins. Cover private details before sending a question or reporting progress. The detector can include surrounding objects and cannot redact notifications.
+The preview, family video and both guidance JPEGs use the entire camera image while detection starts, when it misses the phone or if the detector is unavailable. **Remove private items from the whole field of view before sharing or sending an update.** Losing detection can expose the surroundings again. A change between the full image and the phone crop or a large shift in the detected area clears the previous mark.
 
-A low-confidence answer triggers one web check with the same images. That check must return a valid HTTPS source. The Pi uses the phone bounds at the time of the request to highlight a whole cell or to center a circle on one of its four corners. It leaves the preview unmarked when the model selects `none` or the search check fails. If the phone or screen has moved, check the control before tapping.
+Each live detection feeds edge features to a small network trained on synthetic projections on the Pi. It estimates roll and perspective independently of the mount setting. Unreliable estimates leave the crop unchanged. The output canvas fits all four transformed corners without sampling outside the crop. If the box approaches a side of the sensor frame, a local prompt below the preview indicates which way to move the phone. The Pi sends the current area at native detail and as a gridded copy from the preview, both without the outer margins.
+
+A low-confidence answer triggers one web check with the same images. That check must return a valid HTTPS source. The Pi uses the image bounds at the time of the request to highlight a whole cell or to center a circle on one of its four corners. It leaves the preview unmarked when the model selects `none`, the view has changed to a different revision or the search check fails. If the phone or screen has moved, check the control before tapping.

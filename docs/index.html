@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tele-Helper 1.2.0 · 부모님과 함께 보는 휴대폰 화면</title>
-  <meta name="description" content="가족이나 AI와 함께 휴대폰에서 누를 곳을 찾아보세요. Tele-Helper의 와이파이 자동 연결, 화면 자판, 가족 통화와 세 언어 음성 안내를 둘러볼 수 있어요.">
+  <title>Tele-Helper 1.3.0 · 부모님과 함께 보는 휴대폰 화면</title>
+  <meta name="description" content="가족이나 AI와 함께 휴대폰에서 누를 곳을 찾아보세요. Tele-Helper 1.3.0의 휴대폰 화면 자동 보정, 가족 통화 소리 설정, 오늘 날씨 검색을 둘러보세요.">
   <meta name="theme-color" content="#f4f7fb">
-  <meta property="og:title" content="Tele-Helper 1.2.0 · 부모님과 함께 보는 휴대폰 화면">
-  <meta property="og:description" content="가족이나 AI와 함께 휴대폰에서 누를 곳을 찾아보세요. 와이파이 연결부터 가족 통화까지 실제 기기의 화면 구성으로 살펴볼 수 있어요.">
+  <meta property="og:title" content="Tele-Helper 1.3.0 · 부모님과 함께 보는 휴대폰 화면">
+  <meta property="og:description" content="휴대폰 화면 자동 보정부터 가족 통화와 오늘 날씨 검색까지, 부모님 기기와 웹 도우미에서 어떻게 쓰는지 살펴보세요.">
   <meta property="og:image" content="https://jeongwoo-gobroad.github.io/Tele-Helper/assets/astra.png">
   <meta property="og:image:alt" content="앞에 세로형 터치스크린이 있고 뒤에 휴대폰이 놓이는 Tele-Advisor Astra의 3D 설계">
   <meta property="og:url" content="https://jeongwoo-gobroad.github.io/Tele-Helper/">
   <meta property="og:type" content="website">
   <link rel="canonical" href="https://jeongwoo-gobroad.github.io/Tele-Helper/">
   <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
-  <link rel="stylesheet" href="./assets/guide.css?v=1.2.0-wifi">
-  <script src="./assets/guide.js?v=1.2.0-volume" defer></script>
+  <link rel="stylesheet" href="./assets/guide.css?v=1.3.0">
+  <script src="./assets/guide.js?v=1.3.0" defer></script>
   <script src="./assets/cad.js" type="module"></script>
 </head>
 <body id="top">
@@ -60,8 +60,8 @@
       <div class="headline">
         <div class="eyebrow">
           <span data-en="Remote phone support for families">가족을 위한 스마트폰 도우미</span>
-          <a class="release" href="#wifi-update"><svg aria-hidden="true"><use href="#wifi"/></svg><span data-en="Wi-Fi update">와이파이 업데이트</span></a>
-          <a href="#updates" data-en="What’s new in 1.2.0">1.2.0 새 기능</a>
+          <a class="release" href="#updates"><svg aria-hidden="true"><use href="#focus"/></svg><span data-en="What’s new in 1.3.0">1.3.0 새 기능</span></a>
+          <a href="#wifi-update" data-en="Wi-Fi update">와이파이 업데이트</a>
         </div>
         <h1><span data-en="Show your family">멀리 있어도</span><br><strong data-en="where to tap">같은 화면을 봐요</strong></h1>
       </div>
@@ -159,11 +159,40 @@
       <dialog id="tour-dialog" aria-labelledby="tour-caption">
         <div>
           <strong id="tour-caption"></strong>
-          <a id="tour-full" target="_blank" rel="noopener" data-en="Full image" href="./assets/tour/home.png?v=1.2.0-wifi">원본 보기</a>
+          <a id="tour-full" target="_blank" rel="noopener" data-en="Full image" href="./assets/tour/home.png?v=1.3.0">원본 보기</a>
           <button type="button" data-en="Close">닫기</button>
         </div>
         <img alt="">
       </dialog>
+    </section>
+    <section id="updates" aria-labelledby="updates-title">
+      <div class="eyebrow">
+        <span data-en="What’s new in Tele-Helper 1.3.0">Tele-Helper 1.3.0에서 달라진 점</span>
+        <span aria-hidden="true"> · </span>
+        <a href="#updates-1-2" data-en="Earlier updates in 1.2.0">1.2.0 업데이트 보기</a>
+      </div>
+      <h2 id="updates-title" data-en="A clearer phone view, call audio controls and local weather">휴대폰 화면 보정부터 통화 소리와 오늘 날씨까지</h2>
+      <div class="steps">
+        <article>
+          <svg aria-hidden="true"><use href="#focus"/></svg>
+          <h3 data-en="The camera finds the phone">휴대폰을 찾으면 화면을 맞춰요</h3>
+          <p data-en="The camera starts with the full view. Once it detects a phone, the Pi crops to it. When the edges are clear, a machine learning model on the Pi corrects tilt and perspective. If the phone is lost from view, the full frame returns.">처음에는 카메라에 잡힌 곳이 모두 보여요. 기기가 휴대폰을 찾으면 그 부분만 잘라 보여 줘요. 테두리가 뚜렷하면 기기 안의 머신러닝 모델이 기울기와 원근을 보정해요. 휴대폰을 놓치면 다시 전체 화면으로 돌아가요.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#headset"/></svg>
+          <h3 data-en="Check both sides of a call">서로의 목소리가 들리는지 확인해요</h3>
+          <p data-en="In the web helper, choose the microphone on your PC or Mac and check the status of incoming audio. If the browser blocks playback, check its sound permission and select ‘소리 켜기’ to try again.">웹 도우미에서 PC나 Mac의 마이크를 고르고 부모님 음성이 재생 중인지 확인할 수 있어요. 브라우저가 재생을 막으면 소리 권한을 확인하고 ‘소리 켜기’를 눌러 다시 시도하세요.</p>
+        </article>
+        <article>
+          <svg aria-hidden="true"><use href="#search"/></svg>
+          <h3 data-en="“Will it rain today?”">“오늘 비가 올까요?”</h3>
+          <p data-en="AI chat automatically searches the web for today’s weather. Name a place to get its forecast. If you haven’t named a place in the conversation, the app uses the default area set on the device.">‘AI와 대화하기’에서 오늘 날씨를 물으면 자동으로 웹을 검색해요. 대화 중에 지명을 말하면 그곳의 날씨를, 따로 말하지 않으면 기기에 설정한 기본 지역의 날씨를 찾아요.</p>
+        </article>
+      </div>
+      <div class="privacy">
+        <svg aria-hidden="true"><use href="#lock"/></svg>
+        <p data-en="The full camera view can include your surroundings in a family call or a photo sent to AI. Before you start, cover private information on and around the phone.">가족과 공유하는 영상이나 AI에 보내는 사진에 휴대폰 주변도 담길 수 있어요. 시작하기 전에 휴대폰 화면과 주변의 개인 정보를 가려 주세요.</p>
+      </div>
     </section>
     <section id="wifi-update" class="split" aria-labelledby="wifi-title">
       <div>
@@ -190,13 +219,13 @@
         </p>
       </div>
       <figure>
-        <a href="./assets/tour/wifi.png?v=1.2.0-wifi"><img src="./assets/tour/wifi.png?v=1.2.0-wifi" loading="lazy" width="720" height="1280" alt="연결된 와이파이와 앱을 열면 자동으로 연결할 곳, 주변 와이파이의 신호 세기" data-alt-en="Korean Wi-Fi settings showing the current network, the startup preference and nearby signal strengths"></a>
+        <a href="./assets/tour/wifi.png?v=1.3.0"><img src="./assets/tour/wifi.png?v=1.3.0" loading="lazy" width="720" height="1280" alt="연결된 와이파이와 앱을 열면 자동으로 연결할 곳, 주변 와이파이의 신호 세기" data-alt-en="Korean Wi-Fi settings showing the current network, the startup preference and nearby signal strengths"></a>
         <figcaption data-en="Wi-Fi settings · Sample networks">와이파이 설정 · 예시 네트워크</figcaption>
       </figure>
     </section>
-    <section id="updates" aria-labelledby="updates-title">
+    <section id="updates-1-2" aria-labelledby="updates-1-2-title">
       <span class="eyebrow" data-en="What’s new in Tele-Helper 1.2.0">Tele-Helper 1.2.0에서 달라진 점</span>
-      <h2 id="updates-title" data-en="Hear replies in three languages and talk about your day">세 언어로 듣고, 내 이야기로 연습해요</h2>
+      <h2 id="updates-1-2-title" data-en="Hear replies in three languages and talk about your day">세 언어로 듣고, 내 이야기로 연습해요</h2>
       <div class="updates">
         <article>
           <svg aria-hidden="true"><use href="#sound"/></svg>
@@ -256,7 +285,7 @@
         <article>
           <svg aria-hidden="true"><use href="#phone"/></svg>
           <h3 data-en="Show the phone">휴대폰 화면 보여 주기</h3>
-          <p data-en="Face the phone screen toward the camera. Hide passwords and private details, then agree to share on the front display. Each call needs fresh consent.">휴대폰 화면을 카메라 쪽으로 놓고 비밀번호나 개인 정보를 가려요. 통화할 때마다 앞쪽 화면에서 ‘동의하고 연결하기’를 눌러요.</p>
+          <p data-en="Face the phone screen toward the camera. Cover private details on the phone and nearby, as the full camera view may be shared. Give consent on the front display for each call.">휴대폰 화면을 카메라 쪽으로 놓아요. 카메라 전체 화면이 공유될 수 있으니 휴대폰과 주변의 개인 정보를 가려요. 통화할 때마다 앞쪽 화면에서 ‘동의하고 연결하기’를 눌러요.</p>
         </article>
         <article>
           <svg aria-hidden="true"><use href="#pointer"/></svg>
@@ -272,8 +301,8 @@
       <div class="feature">
         <svg aria-hidden="true"><use href="#focus"/></svg>
         <div>
-          <h3 data-en="A grid that fits the phone">휴대폰 크기에 맞춰 칸 나누기</h3>
-          <p data-en="The Pi detects the phone and excludes the surrounding margins. AI and the helper’s Auto mode choose 2, 4 or 8 columns based on how busy the screen is. The phone’s shape determines the number of rows, keeping each cell close to square.">기기가 휴대폰을 찾아 바깥 여백을 빼고 화면을 나눠요. AI와 웹 도우미의 자동 모드는 화면이 복잡할수록 가로 칸을 2개에서 4개, 8개로 늘려요. 각 칸이 정사각형에 가깝도록 휴대폰 비율에 맞춰 세로 칸 수도 조절해요.</p>
+          <h3 data-en="A grid that fits the current view">지금 보이는 화면에 맞춰 칸 나누기</h3>
+          <p data-en="The grid follows the phone when detected and the full camera view otherwise. AI and the helper’s Auto mode use 2, 4 or 8 columns depending on screen detail. The number of rows adjusts to keep cells close to square.">휴대폰을 찾으면 그 부분만, 찾지 못하면 카메라 전체 화면을 칸으로 나눠요. AI와 웹 도우미의 자동 모드는 화면이 복잡할수록 가로 칸을 2개에서 4개, 8개로 늘려요. 각 칸이 정사각형에 가깝도록 세로 칸 수도 조절해요.</p>
         </div>
       </div>
     </section>
@@ -292,7 +321,7 @@
           <svg aria-hidden="true"><use href="#focus"/></svg>
           <div>
             <h3 data-en="One screen, two views">원본과 격자 사진으로 누를 곳 찾기</h3>
-            <p data-en="At each step, the device sends AI two versions of the same phone image. AI reads text and icons in the original and locates the button on the grid copy. The app displays the instruction in a bubble and reads it aloud.">기기는 매 단계에서 휴대폰 화면을 한 번 찍어 AI에 사진 두 장을 보내요. AI는 원본에서 글자와 아이콘을 읽고, 격자를 씌운 사진에서 누를 곳을 찾아요. 기기는 안내를 말풍선에 보여 주고 소리 내어 읽어 줘요.</p>
+            <p data-en="At each step, the device sends AI the current image and a copy with a grid. If the phone is not detected, both include the full camera view. AI reads text and icons in the original and locates the button on the grid. You can read or listen to each instruction.">기기는 매 단계에서 현재 화면의 원본과 격자를 씌운 사진을 AI에 보내요. 휴대폰을 찾지 못하면 두 사진 모두 카메라 전체 화면을 담아요. AI는 원본에서 글자와 아이콘을 읽고 격자에서 누를 곳을 찾아요. 안내를 말풍선으로 보거나 음성으로 들을 수 있어요.</p>
             <p data-en="AI can place a translucent circle at a grid intersection or highlight a cell with a translucent box. It also chooses the marker’s colour and opacity to suit the screen.">AI가 격자 선이 만나는 곳에 반투명 원을 그리거나 한 칸에 반투명 상자를 표시해요. 화면에 맞춰 표시의 색상과 불투명도도 직접 골라요.</p>
             <p data-en="You can say “The screen hurts my eyes at night” even if you don’t know the setting’s name. When you ask “Where’s that?”, AI checks your earlier words. If it’s unclear, it can ask a follow-up.">설정 이름을 몰라도 “밤에 화면이 너무 눈부셔요”라고 말해 보세요. 이어서 “그건 어디 있어요?”라고 물으면 앞서 한 말을 참고해요. 뜻이 여러 가지일 때는 AI가 다시 물어볼 수 있어요.</p>
           </div>
@@ -308,13 +337,13 @@
           <svg aria-hidden="true"><use href="#mic"/></svg>
           <div>
             <h3 data-en="Ask a question in AI chat">궁금한 것은 AI와 대화하기</h3>
-            <p data-en="In AI chat, check ‘웹 참고’ (Use the web) to require a search. Otherwise, AI searches as needed. It always searches for price comparisons. Text streams into the same bubble as it arrives.">‘AI와 대화하기’에서 ‘웹 참고’를 켜면 꼭 웹을 검색해요. 끄면 필요할 때만 검색하고, 상품 가격을 비교할 때는 항상 검색해요. 답변은 도착하는 대로 같은 말풍선에 나타나요.</p>
+            <p data-en="In AI chat, check ‘웹 참고’ (Use the web) to require a search. Even when it’s off, the app searches for today’s weather and price comparisons. Text streams into the same bubble as it arrives.">‘AI와 대화하기’에서 ‘웹 참고’를 켜면 꼭 웹을 검색해요. 꺼 두어도 오늘 날씨나 상품 가격 비교처럼 최신 정보가 필요한 질문은 자동으로 검색해요. 답변은 도착하는 대로 같은 말풍선에 나타나요.</p>
             <p data-en="Turn on ‘깊은 사고’ (Deep thinking) for a difficult question. Replies may take longer. You can use it for phone help and language practice too.">어려운 질문에는 ‘깊은 사고’를 켜 보세요. 답이 나올 때까지 조금 더 걸릴 수 있어요. 휴대폰 지원과 외국어 연습에서도 쓸 수 있어요.</p>
           </div>
         </div>
       </div>
       <figure>
-        <a href="./assets/home.png?v=1.2.0-wifi"><img id="qt-home" src="./assets/home.png?v=1.2.0-wifi" width="720" height="1280" alt="와이파이 상태와 지원 요청, 예약, AI 대화와 이력 메뉴가 있는 Tele-Helper 한국어 홈 화면" data-alt-en="Korean Tele-Helper home screen showing Wi-Fi status, family support, reservations, AI and history"></a>
+        <a href="./assets/home.png?v=1.3.0"><img id="qt-home" src="./assets/home.png?v=1.3.0" width="720" height="1280" alt="와이파이 상태와 지원 요청, 예약, AI 대화와 이력 메뉴가 있는 Tele-Helper 한국어 홈 화면" data-alt-en="Korean Tele-Helper home screen showing Wi-Fi status, family support, reservations, AI and history"></a>
         <figcaption data-en="Korean Qt app preview · 720 × 1280">Qt 앱 홈 화면 미리보기 · 720 × 1280</figcaption>
       </figure>
     </section>
@@ -373,7 +402,7 @@
         <article>
           <h3 data-en="On the Raspberry Pi">부모님 댁의 라즈베리파이</h3>
           <p data-en="Check the Wi-Fi signal at the top of the screen. In Settings, choose Wi-Fi and enter the password on the touch keyboard. When you open the app, it tries to reconnect to the last password-protected network you selected.">화면 위에서 와이파이 신호를 확인하세요. 설정에서 와이파이를 고르고 화면 자판으로 비밀번호를 입력합니다. 앱을 다시 열면 마지막에 선택한 보안 와이파이에 연결을 시도합니다.</p>
-          <p data-en="Install the server app in portrait mode and link Gmail for scheduling requests. On-device speech has no per-use fee. Speech recognition, AI replies, web search and optional OpenAI speech may incur API charges.">서버 앱을 세로 화면으로 설치합니다. 지원 예약에는 Gmail 인증이 필요합니다. 기기에서 읽기는 낭독 요금이 없습니다. 음성 인식과 AI 답변, 웹 검색, 선택 사항인 OpenAI 낭독에는 API 요금이 들 수 있습니다.</p>
+          <p data-en="Install the server app in portrait mode. Set TELE_DEFAULT_REGION in the Pi’s private .env file to choose the default area for weather questions. Link Gmail for call requests. On-device speech has no per-use fee. Speech recognition, AI replies, web search and optional OpenAI speech may incur API charges.">서버 앱을 세로 화면으로 설치합니다. 기기의 비공개 .env 파일에서 TELE_DEFAULT_REGION에 날씨를 물을 때 쓸 기본 지역을 적습니다. 지원 예약에는 Gmail 인증이 필요합니다. 기기에서 읽기는 낭독 요금이 없습니다. 음성 인식과 AI 답변, 웹 검색, 선택 사항인 OpenAI 낭독에는 API 요금이 들 수 있습니다.</p>
           <a class="text-link" id="readme" href="https://github.com/jeongwoo-gobroad/Tele-Helper/blob/main/README.ko.md" data-en="Open installation instructions">서버 설치 문서 열기</a>
         </article>
         <article>
@@ -392,12 +421,12 @@
       </div>
       <div class="privacy">
         <svg aria-hidden="true"><use href="#lock"/></svg>
-        <p data-en="Ask before sharing. Speech recognition, AI guidance and summaries can send audio, phone images or text to OpenAI. End the session before entering passwords, payment details or verification codes.">화면과 음성을 공유하기 전에 동의를 받아 주세요. 음성 인식과 AI 안내, 요약 과정에서 음성이나 휴대폰 화면, 대화 내용이 OpenAI로 전송될 수 있습니다. 비밀번호나 결제 정보, 인증번호를 입력하기 전에는 지원을 종료하세요.</p>
+        <p data-en="Ask before sharing. Speech recognition, AI guidance and summaries can send audio, camera images or text to OpenAI. The camera may also show what is around the phone. End the session before entering passwords, payment details or verification codes.">화면과 음성을 공유하기 전에 동의를 받아 주세요. 음성 인식과 AI 안내, 요약 과정에서 음성이나 카메라 사진, 대화 내용이 OpenAI로 전송될 수 있습니다. 사진에는 휴대폰 주변도 담길 수 있습니다. 비밀번호나 결제 정보, 인증번호를 입력하기 전에는 지원을 종료하세요.</p>
       </div>
     </section>
   </main>
   <footer>
-    <span>Tele-Helper 1.2.0</span>
+    <span>Tele-Helper 1.3.0</span>
     <a href="https://github.com/jeongwoo-gobroad/Tele-Helper">GitHub</a>
     <a href="https://github.com/jeongwoo-gobroad/Tele-Helper/blob/main/LICENSE">GPL-3.0</a>
   </footer>

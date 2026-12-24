@@ -713,8 +713,33 @@ textarea {
 .foot button {
   color: var(--blue);
 }
-.enable {
+.callAudio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.callAudio select {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  background: #f3f6fc;
+  color: #142643;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.callAudio .enable {
+  width: 100%;
+  margin-top: 8px;
+  min-height: 40px;
   color: var(--blue);
+  border-color: #aacaff;
 }
 @media (max-width: 880px) {
   .login,

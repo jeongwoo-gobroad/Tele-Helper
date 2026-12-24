@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { turnConfig } from "./turn";
 import { watchConnection } from "./connection";
-import { boxAt, fallback, readGeometry, rowCount } from "./grid";
+import { initialAudio, openCallAudio } from "./call-audio";
+import { boxAt, fallback, markForFrame, readGeometry, rowCount, sameFrame } from "./grid";
 import { Maintenance } from "./maintenance";
 import {
   Check,
@@ -219,24 +220,23 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
   const [recovering, setRecovering] = useState(false);
   const stopWatching = useRef<(() => void) | null>(null);
   const [hint, say] = useState("부모님 기기에서 화면 공유를 먼저 시작해 주세요.");
-  const [mic, mute] = useState(false),
-    [voice, hear] = useState(false),
-    [tool, select] = useState<"point" | "box">("point");
+  const [sound, setSound] = useState(initialAudio);
+  const [tool, select] = useState<"point" | "box">("point");
   const [grid, resize] = useState(0),
     [note, write] = useState(""),
     [sent, confirm] = useState(false);
   const [mark, draw] = useState<Mark | null>(null);
   const revision = useRef(0);
   const sentRevisions = useRef<number[]>([]);
-  const [area, setArea] = useState<typeof fallback | null>(fallback);
+  const [area, setArea] = useState<typeof fallback | null>(null);
+  const currentArea = useRef<typeof fallback | null>(null);
   const columns = grid || area?.columns || 4;
   const video = useRef<HTMLVideoElement>(null),
     audio = useRef<HTMLAudioElement>(null);
   const peer = useRef<RTCPeerConnection | null>(null),
     channel = useRef<RTCDataChannel | null>(null);
-  const stream = useRef<MediaStream | null>(null),
+  const callAudio = useRef<ReturnType<typeof openCallAudio> | null>(null),
     invitation = useRef("");
-  const [blocked, setBlocked] = useState(false);
   const [relay, setRelay] = useState<RTCIceServer | null>(null);
   const [reading, setReading] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -257,7 +257,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
   const live = phase === "live",
     calling = phase === "calling",
     guiding = live && !recovering;
-  function close(message = "연결을 종료했습니다.") {
+  const close = useCallback((message = "연결을 종료했습니다.") => {
     const pc = peer.current;
     peer.current = null;
     stopWatching.current?.();
@@ -267,22 +267,20 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
     invitation.current = "";
     channel.current?.close();
     channel.current = null;
+    callAudio.current?.close();
+    callAudio.current = null;
     pc?.close();
-    stream.current?.getTracks().forEach((t) => t.stop());
-    stream.current = null;
     if (video.current) video.current.srcObject = null;
-    if (audio.current) audio.current.srcObject = null;
     setPhase("idle");
     draw(null);
-    setArea(fallback);
+    currentArea.current = null;
+    setArea(null);
     say(message);
-    mute(false);
-    hear(false);
-    setBlocked(false);
+    setSound(initialAudio);
     write("");
     sentRevisions.current = [];
     confirm(false);
-  }
+  }, [token]);
   useEffect(() => {
     const exit = () => close();
     window.addEventListener("pagehide", exit);
@@ -290,7 +288,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
       window.removeEventListener("pagehide", exit);
       exit();
     };
-  }, []);
+  }, [close]);
   async function connect() {
     if (peer.current || reading) return;
     setPhase("calling");
@@ -323,35 +321,30 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
       // 기본 데이터 채널은 전송 순서대로 확인 메시지를 돌려줘요.
       if (e.data === "note-ok") return confirm(sentRevisions.current.shift() === revision.current);
       const geometry = readGeometry(e.data);
-      if (geometry === null) draw(null);
-      if (geometry !== undefined) setArea(geometry);
+      if (geometry === undefined) return;
+      if (!sameFrame(currentArea.current, geometry)) draw(null);
+      currentArea.current = geometry;
+      setArea(geometry);
     };
     stopWatching.current = watchConnection(pc, setRecovering, () => {
       if (active()) close("연결이 끊겼습니다. 인터넷을 확인하고 부모님 기기에서 공유를 다시 시작해 주세요.");
     });
-    pc.ontrack = (e) => {
-      const player = e.track.kind === "video" ? video.current : audio.current;
-      if (!active() || !player) return;
-      player.srcObject = new MediaStream([e.track]);
-      player.play().catch(() => {
-        if (active() && e.track.kind === "audio") setBlocked(true);
-      });
-    };
     try {
       pc.addTransceiver("video", { direction: "recvonly" });
-      const input = await navigator.mediaDevices
-        ?.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
-        .catch(() => null);
-      if (!active()) {
-        input?.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      if (input) {
-        stream.current = input;
-        pc.addTrack(input.getAudioTracks()[0], input);
-        hear(true);
-        mute(true);
-      } else pc.addTransceiver("audio", { direction: "recvonly" });
+      const soundPath = (callAudio.current = openCallAudio(pc, audio.current!, setSound));
+      pc.ontrack = ({ track }) => {
+        if (!active()) return;
+        if (track.kind === "audio") return soundPath.receive(track);
+        const player = video.current;
+        if (!player) return;
+        player.srcObject = new MediaStream([track]);
+        void player.play().catch(() => {
+          if (active()) say("화면을 재생할 수 없어요. 브라우저의 재생 권한을 확인하세요.");
+        });
+      };
+      // 권한 창에 대답하지 않아도 화면과 부모님 음성 연결은 진행해요.
+      await Promise.race([soundPath.ready, pause(4000)]);
+      if (!active()) return;
       await pc.setLocalDescription(await pc.createOffer());
       for (let i = 0; i < 70 && active() && pc.iceGatheringState !== "complete"; i++) await pause(100);
       if (!active()) return;
@@ -402,6 +395,10 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
     channel.current.send(JSON.stringify(payload));
     return true;
   }
+  function sendMark(payload: Mark | { type: "clear" }) {
+    // 화면을 바꾸는 도중 이전 영상에 찍은 표시는 보내지 않아요.
+    return area && sameFrame(area, currentArea.current) && send(markForFrame(area, payload));
+  }
   function point(e: PointerEvent<HTMLDivElement>) {
     if (!guiding) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -412,7 +409,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
     const box = boxAt(area, columns, x, y);
     if (!box) return;
     const m: Mark = tool === "point" ? { type: "point", x, y } : { type: "box", ...box };
-    if (send(m)) draw(m);
+    if (sendMark(m)) draw(m);
   }
   return (
     <div className="desk">
@@ -488,17 +485,9 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
               </div>
             )}
           </div>
-          <audio ref={audio} autoPlay />
-          {blocked && (
-            <button
-              className="enable"
-              onClick={() => audio.current?.play().then(() => setBlocked(false))}
-            >
-              <Volume2 />
-              소리 켜기
-            </button>
-          )}
-          {guiding && <p>{area ? hint : "휴대전화가 보이면 표시할 수 있습니다."}</p>}
+          <audio ref={audio} autoPlay playsInline />
+          {guiding && <p>{!area ? "화면을 확인하고 있어요." :
+            area.fullFrame ? "카메라 화면 전체를 보며 표시할 수 있습니다." : hint}</p>}
         </section>
         <aside>
           <section>
@@ -513,22 +502,51 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
                 {live ? "연결 종료" : calling ? "취소" : "연결하기"}
               </button>
               <button
-                disabled={!voice}
-                aria-label={mic ? "마이크 끄기" : "마이크 켜기"}
-                aria-pressed={mic}
-                onClick={() => {
-                  stream.current!.getAudioTracks()[0].enabled = !mic;
-                  mute(!mic);
-                }}
+                disabled={phase === "idle" || (sound.pending && !sound.enabled && !sound.input)}
+                aria-label={sound.enabled ? "마이크 끄기" : "마이크 켜기"}
+                aria-pressed={sound.enabled}
+                onClick={() => callAudio.current?.toggle()}
               >
-                {mic ? <Mic /> : <MicOff />}
+                {sound.enabled ? <Mic /> : <MicOff />}
               </button>
             </div>
-            <p>
-              {live && !voice
-                ? "마이크 권한이 없어 듣기만 가능합니다."
-                : "음성은 지원 이력 작성을 위해 전사될 수 있습니다."}
-            </p>
+            {phase !== "idle" && (
+              <div className="callAudio">
+                <div role="status">
+                  {sound.pending ? "브라우저에서 마이크를 허용해 주세요." :
+                    sound.warning || (sound.enabled ? "내 마이크 켜짐" : "내 마이크 꺼짐")}
+                </div>
+                {sound.choices.length > 0 && (
+                  <select
+                    aria-label="내 마이크 선택"
+                    disabled={sound.pending}
+                    value={sound.input}
+                    onChange={(event) => void callAudio.current?.capture(event.target.value)}
+                  >
+                    {!sound.choices.some((device) => device.id === sound.input) && (
+                      <option value="" disabled>마이크 선택</option>
+                    )}
+                    {sound.choices.map((device) => (
+                      <option value={device.id} key={device.id}>{device.name}</option>
+                    ))}
+                  </select>
+                )}
+                {guiding && (
+                  <div role="status">
+                    {sound.playback === "blocked" ? (
+                      <>
+                        부모님 소리가 멈췄어요. 브라우저의 소리 권한을 확인하세요.
+                        <button className="enable" onClick={() => void callAudio.current?.play()}>
+                          <Volume2 />소리 켜기
+                        </button>
+                      </>
+                    ) : sound.playback === "ended" ? "부모님 음성 연결이 끝났어요." :
+                      sound.playback === "playing" ? "부모님 음성 재생 중" : "부모님 음성을 기다리고 있어요."}
+                  </div>
+                )}
+              </div>
+            )}
+            <p>음성은 지원 이력 작성을 위해 전사될 수 있습니다.</p>
             {phase === "idle" && (
               <div className="route">
                 <input
@@ -599,7 +617,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
               disabled={!guiding || !mark}
               className="clear"
               onClick={() => {
-                if (send({ type: "clear" })) draw(null);
+                if (sendMark({ type: "clear" })) draw(null);
               }}
             >
               <X />

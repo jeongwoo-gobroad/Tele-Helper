@@ -1,4 +1,4 @@
-# Tele Helper web client
+# Tele Helper web client 1.3.0
 
 The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/). The app uses the Sites Vinext starter with a Worker API and one D1 table. React and Lucide provide the desktop interface. The public repository includes a portable manifest without the production project ID or secrets.
 
@@ -8,11 +8,21 @@ The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/)
 
 부모님 화면의 ‘가족’ 자리에는 기기의 [표시 이름](../docs/services.md#가족-이름-설정)이 나옵니다. 헬퍼 웹에서 이 값을 설정할 필요는 없습니다.
 
-1. 부모님이 기기에서 **가족한테 지원받기**를 열고 안내를 읽은 뒤 **동의하고 연결하기**를 누릅니다. 휴대전화에 비밀번호나 인증번호가 보이면 공유를 중단합니다.
-2. 헬퍼는 PC나 Mac의 브라우저에서 위 HTTPS 주소를 확인하고 로그인합니다. **연결하기**를 누른 뒤 마이크 사용을 허용하면 양방향으로 대화할 수 있습니다. 마이크를 사용할 수 없어도 화면과 상대방 소리를 받습니다. 자동 재생이 차단되면 **소리 켜기**를 누릅니다.
-3. **직접 연결됨** 또는 **중계 연결됨**을 확인합니다. **가리키기**로 위치를 짚거나 **칸 표시**를 선택해 휴대전화 화면에서 원하는 칸을 누릅니다. **자동**은 화면의 복잡도에 따라 열 수를 고릅니다. 열 수를 직접 선택해도 행 수는 휴대전화 비율에 맞춰 달라집니다. 화면을 실제로 누르는 사람은 부모님입니다.
+1. 부모님이 이어폰을 연결하고 카메라에 비칠 사적인 물건을 치운 뒤 **가족한테 지원받기 → 동의하고 연결하기**를 누릅니다. 비밀번호나 인증번호를 입력하기 전에 공유를 끝냅니다.
+2. 헬퍼는 PC나 Mac의 브라우저에서 위 HTTPS 주소를 확인하고 로그인합니다. **연결하기**를 누른 뒤 마이크 사용을 허용하면 양방향으로 대화할 수 있습니다. 권한을 바로 허용하지 않아도 화면과 부모님 소리는 받을 수 있습니다.
+3. **직접 연결됨** 또는 **중계 연결됨**을 확인합니다. **가리키기**로 위치를 짚거나 **칸 표시**를 선택해 원하는 칸을 누릅니다. **자동**은 화면의 복잡도에 따라 열 수를 고릅니다. 열 수를 직접 선택해도 행 수는 현재 영상 영역의 비율에 맞춰 달라집니다. 화면을 실제로 누르는 사람은 부모님입니다.
 4. 메모를 입력하고 **메모 보내기**를 누릅니다. **전달됨**은 기기가 메모를 받았다는 뜻입니다. 부모님의 열람 여부는 별도로 확인하세요. 기기에는 가장 최근 메모가 표시됩니다.
 5. 브라우저의 **연결 종료**, 부모님 기기의 **공유 끝내기** 또는 **홈**으로 통화를 끝냅니다. 다시 연결할 때는 기기에서 새로 동의합니다. 공용 PC에서는 **로그아웃**까지 마칩니다.
+
+### 카메라 전체 화면과 휴대전화 확대 화면
+
+1.3.0에서는 처음 연결해 휴대전화를 찾는 동안, 휴대전화가 잘 보이지 않을 때, 자동 인식 모델을 쓸 수 없을 때도 **카메라 전체 화면**에서 안내할 수 있습니다. 이때는 휴대전화 주변도 보입니다. 휴대전화를 찾으면 자동으로 확대하고 테두리가 분명하면 기울기도 보정합니다. 전체 화면과 확대 화면이 전환되거나 검출 위치가 크게 달라지면 이전 표시가 지워집니다. 새 화면에서 위치를 다시 짚어 주세요.
+
+### 통화 중 소리 확인하기
+
+- **부모님이 내 목소리를 듣지 못할 때** · 마이크 그림 옆 상태를 확인하세요. 브라우저의 사이트 권한에서 마이크를 허용한 뒤 마이크 버튼을 누릅니다. 목록이 보이면 사용할 마이크를 고르세요. 처음에 권한을 거절했거나 장치가 빠졌더라도 통화 중에 다시 시도할 수 있습니다.
+- **부모님 소리가 들리지 않을 때** · 재생이 차단됐다는 안내가 나오면 브라우저의 소리 권한을 확인하고 **소리 켜기**를 누르세요. 재생 중으로 표시돼도 컴퓨터의 출력 장치와 음량, 부모님 기기의 마이크를 확인하세요.
+- **부모님 기기에서 이어폰이 빠졌을 때** · 기기는 통화를 시작할 때 고른 USB 장치만 사용합니다. 다시 꽂고 [녹색 헤드셋](../docs/hardware.md#usb-이어폰과-마이크)이 보이면 부모님이 공유에 다시 동의하고 헬퍼도 새로 연결합니다. 디버깅을 켠 연습 모드에서는 화면과 메모로만 안내할 수 있습니다.
 
 ## 와이파이나 인터넷 주소가 바뀔 때
 
@@ -40,7 +50,8 @@ The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/)
 - The helper signs in at the family’s HTTPS origin. A fresh challenge expires after 60 seconds. The browser derives a verifier from the account name, a zero byte and the password, using PBKDF2-HMAC-SHA256 with a random salt and 600,000 iterations. It signs the one-use challenge with HMAC-SHA256. The Worker verifies the proof and issues a 30-minute bearer token kept in browser memory. The login form does not send a plaintext password. This mechanism requires a trustworthy HTTPS page and does not replace strong device credentials.
 - The Worker keeps one pending offer. A newer offer replaces an unclaimed one, so use one helper tab at a time. An authenticated Pi takes the offer and submits one answer. The helper consumes the answer. The offer expires after 45 seconds and the answer after 35 seconds. D1 expiry is checked on reads. Unclaimed expired rows are removed on a subsequent challenge or login. SDP can contain candidate network addresses. Do not log request bodies.
 - By default, both peers use STUN to discover direct routes. Selecting a trusted TURN file switches the browser to relay-only ICE. It checks for a relay candidate before submitting the offer. The Pi continues to use STUN. The browser requests `max-bundle` for video, audio and the data channel. There is no inbound HTTP listener on the Pi. Signaling polling ends on receipt of the answer. Sites does not carry media or guide commands. An expired helper token does not end an established call.
-- With real audio enabled, each speaker's non-silent audio is transcribed in chunks of up to 15 seconds on the Pi using the configured OpenAI service. The device stores text and a session summary. Mock audio sends silence, consumes incoming audio without playback and records only the helper’s notes.
+- The browser [reserves two-way audio](app/call-audio.ts) with a `sendrecv` transceiver, even if microphone access is pending or denied. It waits up to four seconds for the initial request before proceeding with the offer. A later grant or input selection attaches the track with `replaceTrack()`. Incoming audio has a separate playback control. A playing track can still carry silence.
+- In USB mode the Pi waits briefly for the headset to become available and pins each endpoint for the call. A missing or disconnected endpoint silences that direction. Reconnect the headset and start a new call with fresh consent. With real audio enabled, the Pi submits each speaker's non-silent audio in chunks of up to 15 seconds to the configured OpenAI service for transcription. The device stores text and a session summary. Mock audio sends silence, consumes incoming audio without playback and records only the helper’s notes.
 
 ## Guide channel and phone geometry
 
@@ -48,14 +59,17 @@ The browser creates one ordered WebRTC data channel named `guide`. Both peers us
 
 |Direction|Payload|Effect|
 |---|---|---|
-|Pi → browser|`{"type":"grid","x":0.03125,"y":0.025,"w":0.9375,"h":0.95,"columns":4}`|The example bounds enclose a 450×912 phone image with 15 px horizontal and 24 px vertical margins.|
-|Pi → browser|`{"type":"grid","missing":true}`|Clear the current mark, hide the grid and suspend new pointer and box placement until detection resumes.|
-|Browser → Pi|`point` with `x,y`, or `box` with `x,y,w,h`|Show the point or cell. The browser ignores clicks in the margins when geometry is available.|
-|Browser → Pi|`{"type":"clear"}`|Remove the current mark.|
+|Pi → browser|`{"type":"grid","x":0.03125,"y":0.025,"w":0.9375,"h":0.95,"columns":4,"fullFrame":false,"revision":1}`|The example bounds enclose a 450×912 phone image with 15 px horizontal and 24 px vertical margins.|
+|Pi → browser|`{"type":"grid","x":0.025,"y":0.1,"w":0.95,"h":0.8,"columns":4,"fullFrame":true,"revision":2}`|The active area is the entire camera image fitted inside the video frame. The grid excludes the padding.|
+|Pi → browser|`{"type":"grid","missing":true}`|Clear the mark and suspend pointer and box placement until valid geometry arrives. Sent when there is no camera image and as a reset before a new revision.|
+|Browser → Pi|`point` with `x,y,revision`, or `box` with `x,y,w,h,revision`|Show the point or cell for this view. The browser ignores clicks in the margins.|
+|Browser → Pi|`{"type":"clear","revision":2}`|Remove the current mark for this view.|
 |Browser → Pi|`note` with a nonempty `text`|Deliver up to 140 characters to the device.|
 |Pi → browser|Literal string `note-ok`|Acknowledge a note in send order. The browser marks it delivered only if the draft revision still matches.|
 
-The Pi checks for changed bounds or column counts about twice per second. The browser starts with a full-frame 4-column fallback. A valid geometry message replaces it with the phone rectangle and its suggested 2, 4 or 8 columns. Invalid messages are ignored. The browser accepts rectangles contained in the frame with a physical height-to-width ratio between 1 and 3. For the selected column count, both peers compare the two neighboring integer row counts and pick the cell height closest to the cell width in pixels. This keeps cells nearly square on different phones. The selected box is sent in full-frame coordinates so the Pi can draw it directly.
+The Pi checks for geometry changes about twice per second. The browser waits for valid geometry before accepting marks. Until the detector finds the phone, or when detection fails, `fullFrame: true` enables guidance over the entire camera image. When detection succeeds, the phone crop replaces it. Both use the same normalized coordinates and suggested 2, 4 or 8 columns. The browser rejects out-of-frame rectangles and restricts phone crops to a physical height-to-width ratio of 1 to 3. Full camera images may also be landscape. Both peers compare the two neighboring integer row counts and choose the one that makes cells closest to square.
+
+The Pi increments `revision` when switching between full and cropped views or when a newly detected area barely overlaps the old one. Both peers clear old marks. The browser echoes the current revision on pointer, box and clear messages. The Pi ignores marks from a previous revision. For compatibility, the browser omits this field when an earlier Pi supplies no revision. The Pi also sends a reset before updated geometry so earlier browsers discard the old mark.
 
 See [browser geometry](app/grid.ts), [phone detection](../server/tele/vision.py) and [Pi signaling and commands](../server/tele/remote.py).
 
@@ -112,7 +126,7 @@ Use Node 24 for the TypeScript module tests. The app build requires Node 22.13 o
 
 ```sh
 npm ci --include=dev --include=optional
-node --test test/turn.test.mjs test/grid.test.mjs test/link.test.mjs
+node --test test/*.test.mjs
 npx tsc --noEmit
 npm run build
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_spotty_cargill.sql
@@ -123,6 +137,6 @@ Apply each migration once. Supply disposable test secrets through local Worker b
 
 [Link tests](test/link.test.mjs) run the route against an in-memory SQLite database created from the existing migration. They cover pairing, concurrent requests, expiry, cancellation, logout, rate limits and isolation from calls. They use temporary bindings and do not contact Sites, open SSH or verify the device's owner key.
 
-For an end-to-end check, use synthetic video and audio, then repeat with fresh device consent for each route. Inspect the selected candidate pair via `RTCPeerConnection.getStats()`. In relay mode the selected browser candidate must be `relay`. Check that decoded frames and audio packet counts advance, the margins reject clicks, the same grid cell appears on both screens, a note is acknowledged, and either side can hang up. Test separate networks when assessing direct internet reachability. A same-router session with a public candidate can still use NAT loopback. Keep raw SDP, addresses, application tokens, TURN files and private media out of logs and screenshots.
+For an end-to-end check, use synthetic video and audio, then repeat with fresh device consent for each route. Inspect the selected candidate pair via `RTCPeerConnection.getStats()`. In relay mode the selected browser candidate must be `relay`. Check decoded frames and non-silent test audio in each direction. Test denied microphone access followed by a retry, a change of input and blocked playback. Verify that margins reject clicks, the same grid cell appears on both screens and a switch between full and cropped views clears the mark. Check that a note is acknowledged and either side can hang up. Test separate networks when assessing direct internet reachability. A same-router session with a public candidate can still use NAT loopback. Keep raw SDP, addresses, application tokens, TURN files and private media out of logs and screenshots.
 
 [Source](../README.md) · [한국어 안내](../README.ko.md) · [Notices](../docs/licenses.md)

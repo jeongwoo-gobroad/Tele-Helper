@@ -120,6 +120,12 @@ class StillCamera:
     def snapshot(self):
         return self.view
 
+    def apply_mark(self, mark, revision):
+        if revision != self.view.revision:
+            return False
+        self.mark = mark
+        return True
+
     def close(self):
         pass
 

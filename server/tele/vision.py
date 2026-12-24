@@ -134,6 +134,8 @@ class PhoneView(NamedTuple):
     frame: np.ndarray
     bounds: tuple[int, int, int, int]
     original: np.ndarray
+    full_frame: bool = False
+    revision: int = 0
 
     @property
     def phone(self):
@@ -148,21 +150,23 @@ class PhoneView(NamedTuple):
         }
 
 
-def phone_view(frame, box, level=None):
-    x1, y1, x2, y2 = map(round, box)
-    roi = frame[y1:y2, x1:x2]
+def phone_view(frame, box=None, level=None):
+    if box is None:
+        roi = frame
+    else:
+        x1, y1, x2, y2 = map(round, box)
+        roi = frame[y1:y2, x1:x2]
     if roi.size == 0:
         raise ServiceError(ALIGN)
-    # 휴대전화 안쪽만 보정해 원본과 미리보기, 통화의 좌표계를 하나로 유지해요.
-    if level is not None:
+    # 전체 화면에는 직전에 검출한 전화기의 기울기를 적용하지 않아요.
+    if box is not None and level is not None:
         roi = level_crop(roi, level)
-    # 여백에는 카메라 주변 대신 단색을 넣어요.
     out = np.full((HEIGHT, WIDTH, 3), (240, 235, 228), np.uint8)
     scale = min((WIDTH - 24) / roi.shape[1], (HEIGHT - 48) / roi.shape[0])
     w, h = round(roi.shape[1] * scale), round(roi.shape[0] * scale)
     x, y = (WIDTH - w) // 2, (HEIGHT - h) // 2
     out[y : y + h, x : x + w] = cv2.resize(roi, (w, h), interpolation=cv2.INTER_AREA)
-    return PhoneView(out, (x, y, w, h), roi.copy())
+    return PhoneView(out, (x, y, w, h), roi.copy(), full_frame=box is None)
 
 
 def crop(frame, box):
@@ -321,11 +325,13 @@ def _frame_edge(box, width, previous=""):
 
 
 class PhoneTracker:
-    def __init__(self, detector):
+    def __init__(self, detector=None):
         self.detector = detector
         self.box = self.level = None
 
     def locate(self, frame):
+        if self.detector is None:
+            self.detector = Detector()
         box = self.detector.locate(frame)
         if box is None:
             self.box = self.level = None
@@ -347,6 +353,17 @@ class PhoneTracker:
         return box, level or Level()
 
 
+def _region_changed(previous, current):
+    if previous is None or current is None:
+        return previous is not current
+    # 검출 상자가 흔들릴 때는 표시를 유지하고, 거의 겹치지 않을 때만 지워요.
+    a, b, c, d = previous
+    x, y, u, v = current
+    overlap = max(0, min(c, u) - max(a, x)) * max(0, min(d, v) - max(b, y))
+    union = (c - a) * (d - b) + (u - x) * (v - y) - overlap
+    return overlap < .25 * union
+
+
 class Camera:
     def __init__(self, mock, error):
         self.mock = mock
@@ -354,6 +371,8 @@ class Camera:
         self.view = None
         self.edge = ""
         self.mark = None
+        self._box = None
+        self._lock = threading.Lock()
         self.closed = threading.Event()
         self._detector = ThreadPoolExecutor(max_workers=1)
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -364,19 +383,45 @@ class Camera:
         view = self.view
         return view.frame if view is not None else None
 
+    def _publish(self, frame, tracked):
+        box, level = tracked if tracked is not None else (None, None)
+        view = phone_view(frame, box, level)
+        with self._lock:
+            if self.closed.is_set():
+                return
+            revision = self.view.revision if self.view is not None else 0
+            if self.view is not None and _region_changed(self._box, box):
+                revision += 1
+                self.mark = None
+            self.edge = _frame_edge(box, frame.shape[1], self.edge)
+            self._box = box
+            self.view = view._replace(revision=revision)
+
+    def apply_mark(self, mark, revision):
+        # 답변이 도착하기 전에 전체 화면과 전화기 화면이 바뀌었을 수 있어요.
+        with self._lock:
+            if self.closed.is_set() or self.view is None or self.view.revision != revision:
+                return False
+            self.mark = mark
+            return True
+
+    def _clear(self):
+        with self._lock:
+            self.edge = ""
+            self.view = self.mark = self._box = None
+
     def _run(self):
         camera = None
         try:
             if self.mock:
                 frame, box = mock_camera()
                 detected = Detector().locate(frame) if MODEL.exists() else None
-                if not self.closed.is_set():
-                    self.view = phone_view(frame, box if detected is None else detected)
+                self._publish(frame, (box if detected is None else detected, None))
                 return
             from libcamera import controls
             from picamera2 import Picamera2
 
-            tracker = PhoneTracker(Detector())
+            tracker = PhoneTracker()
             camera = Picamera2()
             _configure_camera(camera, controls)
             camera.start()
@@ -385,24 +430,24 @@ class Camera:
             check = None
             while not self.closed.is_set():
                 frame = _orient(camera.capture_array(), rotation)
-                if check is None or check.done():
+                if tracker is not None and (check is None or check.done()):
                     if check is not None:
-                        tracked = check.result()
-                        self.edge = _frame_edge(tracked[0] if tracked else None, frame.shape[1], self.edge)
-                        if tracked is None:
-                            self.view = self.mark = None
-                    check = self._detector.submit(tracker.locate, frame)
-                if tracked is not None:
-                    self.view = phone_view(frame, *tracked)
+                        try:
+                            tracked = check.result()
+                        except (OSError, ValueError, cv2.error):
+                            tracker = tracked = None
+                            self.error("전화기 자동 인식을 사용할 수 없어 카메라 전체 화면을 보여 드려요.")
+                    if tracker is not None:
+                        check = self._detector.submit(tracker.locate, frame)
+                self._publish(frame, tracked)
                 self.closed.wait(0.035)
         except Exception:
-            self.view = None
+            self._clear()
             if not self.closed.is_set():
-                self.error("카메라 연결과 전화기 인식 파일을 확인해 주세요.")
+                self.error("카메라 연결을 확인해 주세요.")
         finally:
             if camera:
-                self.edge = ""
-                self.view = self.mark = None
+                self._clear()
                 camera.close()
 
     def snapshot(self):
@@ -413,6 +458,5 @@ class Camera:
 
     def close(self):
         self.closed.set()
-        self.view = None
-        self.mark = None
+        self._clear()
         self._detector.shutdown(wait=False, cancel_futures=True)

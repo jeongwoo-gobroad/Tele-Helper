@@ -145,6 +145,11 @@ class Controller(QObject):
     def camera_edge(self):
         return getattr(self.camera, "edge", "")
 
+    @property
+    def camera_full_frame(self):
+        view = self.camera.view if self.camera else None
+        return bool(view and view.full_frame)
+
     def _preview(self):
         if not self.camera:
             return
@@ -195,7 +200,12 @@ class Controller(QObject):
                 self.lesson_state = "ready"
         if event == "reply":
             if self.camera:
-                self.camera.mark = guidance_mark(data, data.pop("grid"), data.pop("bounds"))
+                mark = guidance_mark(data, data.pop("grid"), data.pop("bounds"))
+                revision = data.pop("revision")
+                if not self.camera.apply_mark(mark, revision) and mark:
+                    # 전체 영상과 확대 화면의 좌표는 달라요. 지난 위치는 이력에도 남기지 않아요.
+                    data.update(mode="none", cell="", vertex="", color="", opacity=0)
+                    data["text"] += "\n화면이 바뀌어 위치 표시는 지웠어요."
             message = {"role": "assistant", "content": data["text"]}
             if self.mode == "learn" and data.get("sources"):
                 message["sources"] = data["sources"]
@@ -373,10 +383,13 @@ class Controller(QObject):
                 return
             if view is not None:
                 options.update(guidance_images(view.phone, view.original))
+                if view.full_frame:
+                    options["full_frame"] = True
             answer = self.services.ask(mode, history, on_text=progress, **options)
             if view is not None:
                 answer["grid"] = options["grid"]
                 answer["bounds"] = view.bounds
+                answer["revision"] = view.revision
             return answer
 
         self._run("reply", generate)

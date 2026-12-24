@@ -1,14 +1,54 @@
 import locale
+import os
+import tempfile
 import threading
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from aiortc import RTCConfiguration, RTCPeerConnection
 from av import AudioResampler
 
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PyQt6.QtWidgets import QApplication
 from tele.__main__ import prepare_audio_locale
-from tele.remote import Microphone
+from tele.controller import Controller
+from tele.remote import CallAudio, Microphone, Remote
+from tele.services import Services
+from tele.services.usb_audio import Headset, UsbAudio
+from tele.store import Store
+
+
+class StoredCallModeTests(unittest.TestCase):
+    def test_saved_real_mode_reaches_call_even_when_env_defaults_to_mock(self):
+        app = QApplication.instance() or QApplication([])
+        db = Path(self.enterContext(tempfile.TemporaryDirectory())) / "calls.sqlite3"
+        Store(db).update({"debugging": False, "gain": 100, "volume": 100})
+        env = {"TELE_MOCK_AUDIO": "1", "TELE_MOCK_CAMERA": "1"}
+        self.enterContext(patch.object(Services, "preload_local"))
+        self.enterContext(patch.object(UsbAudio, "refresh"))
+        self.enterContext(patch("tele.controller.Camera"))
+        self.enterContext(patch.object(Remote, "run"))
+        controller = Controller(db, Services(env))
+        try:
+            controller.usb_timer.stop()
+            controller.usb_job.result(timeout=3)
+            controller.usb.current = Headset(101, 102)
+            controller.action("enter", {"mode": "remote"})
+            audio = CallAudio(controller.remote.services)
+            self.assertFalse(audio.mock)
+            self.assertIs(audio.monitor, controller.usb)
+            self.assertEqual(audio.initial, Headset(101, 102))
+            self.assertEqual(env["TELE_MOCK_AUDIO"], "1")
+        finally:
+            controller.action("leave")
+            controller.work.shutdown()
+            controller.audio.shutdown()
+            controller.deleteLater()
+            app.processEvents()
 
 
 @unittest.skipUnless(hasattr(locale, "LC_MESSAGES"), "Requires POSIX message locale")

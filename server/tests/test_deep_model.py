@@ -125,7 +125,7 @@ class DeepModelTest(unittest.TestCase):
                                           web_required=required, on_text=self.updates.append)
                 payload = self.check_model(True)
                 self.assertEqual(payload["tool_choice"], "required" if search else "auto")
-                self.assertEqual(payload["tools"][0].get("external_web_access", False), shopping)
+                self.assertEqual(payload["tools"][0].get("external_web_access", False), search)
                 self.assertEqual([s["url"] for s in result["sources"]], [source] if source else [])
                 self.assertEqual(self.updates, [result["text"]] if search else ["확인", result["text"]])
 

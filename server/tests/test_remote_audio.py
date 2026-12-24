@@ -2,14 +2,15 @@
 
 import asyncio
 import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call, patch
 
 from aiortc.mediastreams import MediaStreamError
 from av import AudioFrame
-from tele.remote import Microphone, Transcripts, listen
-from tele.services.usb_audio import Headset, audio_command
+from tele.remote import CallAudio, Microphone, Transcripts, listen
+from tele.services.usb_audio import Headset, UsbAudio, audio_command
 
 PCM = b"\x01\x00" * 320
 
@@ -59,12 +60,63 @@ class RemoteAudioTests(unittest.IsolatedAsyncioTestCase):
         self.services.mock = True
         self.services.usb_audio = object()
         self.begin()
+        self.assertIn("서로 소리가 들리지 않아요", self.log.audio.warning())
         self.assertFalse((await self.mic.recv()).to_ndarray().any())
         await listen(incoming(), self.log, self.notice)
         self.spawn.assert_not_awaited()
         self.command.assert_not_called()
         self.notice.assert_not_called()
         self.assertFalse(any(self.log.buffers.values()))
+
+    async def test_wait_for_first_usb_scan_before_pinning_routes(self):
+        self.monitor = self.services.usb_audio = UsbAudio()
+
+        def ready():
+            self.monitor.current = Headset(40, 41)
+            self.monitor.discovering = False
+
+        asyncio.get_running_loop().call_soon(ready)
+        await CallAudio.wait_for_devices(self.services, threading.Event())
+        self.begin()
+        self.assertTrue((await self.mic.recv()).to_ndarray().any())
+        await listen(incoming(), self.log, self.notice)
+        self.assertEqual(self.command.call_args_list, [call("arecord", 16000, 40), call("aplay", 16000, 41)])
+
+    async def test_one_failed_probe_keeps_only_current_streams(self):
+        self.monitor = self.services.usb_audio = UsbAudio()
+        self.monitor.current = Headset(40, 41)
+        self.begin()
+        await self.mic.recv()
+        await self.log.audio.open("sink")
+        with patch("tele.services.usb_audio.subprocess.check_output", side_effect=OSError):
+            self.monitor.refresh({})
+        self.assertEqual(self.monitor.current, Headset())
+        await self.log.audio.check(self.notice)
+        self.assertFalse(self.log.audio.failed)
+        self.assertTrue((await self.mic.recv()).to_ndarray().any())
+        self.assertIs(await self.log.audio.open("sink"), self.player)
+        self.assertEqual(self.spawn.await_count, 2)
+        self.assertTrue(CallAudio(self.services).changed("source"))
+        self.monitor.current = Headset(40, 41)
+        self.monitor.probe_failed_at = None
+        await self.log.audio.check(self.notice)
+        self.assertTrue((await self.mic.recv()).to_ndarray().any())
+        self.notice.assert_not_called()
+        await self.log.audio.stop("sink")
+
+    async def test_prolonged_probe_failure_stops_both_routes(self):
+        self.begin()
+        await self.mic.recv()
+        await self.log.audio.open("sink")
+        self.monitor.current = Headset()
+        self.monitor.probe_failed_at = time.monotonic() - 6
+        await self.log.audio.check(self.notice)
+        self.assertEqual(self.log.audio.failed, {"source", "sink"})
+        self.player.terminate.assert_called_once()
+        self.recorder.terminate.assert_called_once()
+        self.monitor.current = Headset(40, 41)
+        self.assertFalse((await self.mic.recv()).to_ndarray().any())
+        self.assertEqual(self.spawn.await_count, 2)
 
     async def test_legacy_mode_still_uses_alsa(self):
         del self.services.usb_audio
@@ -133,3 +185,66 @@ class RemoteAudioTests(unittest.IsolatedAsyncioTestCase):
         self.recorder.terminate.assert_called_once()
         self.spawn.assert_awaited_once()
         self.notice.assert_called_once()
+
+    async def test_slow_start_keeps_one_recorder_and_sends_silence_until_ready(self):
+        self.begin()
+        ready = asyncio.Event()
+
+        async def capture(count):
+            await ready.wait()
+            return PCM
+
+        self.recorder.stdout.readexactly.side_effect = capture
+        first = await asyncio.wait_for(self.mic.recv(), 1)
+        self.assertFalse(first.to_ndarray().any())
+        self.assertFalse(self.log.buffers["user"])
+        self.assertGreater(self.mic.read_until - time.monotonic(), 2)
+        self.mic.read_until -= 2.5
+        second = await asyncio.wait_for(self.mic.recv(), 1)
+        self.assertFalse(second.to_ndarray().any())
+        ready.set()
+        third = await self.mic.recv()
+        self.assertEqual(third.to_ndarray().tobytes(), PCM)
+        self.assertEqual([first.pts, second.pts, third.pts], [0, 320, 640])
+        self.recorder.stdout.readexactly.assert_awaited_once_with(640)
+        self.spawn.assert_awaited_once()
+        self.notice.assert_not_called()
+
+    async def test_stalled_recorder_is_released_without_reopening(self):
+        self.begin()
+        stalled = asyncio.Event()
+
+        async def capture(count):
+            await stalled.wait()
+
+        self.recorder.stdout.readexactly.side_effect = capture
+        await asyncio.wait_for(self.mic.recv(), 1)
+        pending = self.mic.reading
+        self.mic.read_until = time.monotonic() - 1
+        for _ in range(2):
+            self.assertFalse((await self.mic.recv()).to_ndarray().any())
+        self.assertTrue(pending.cancelled())
+        self.recorder.terminate.assert_called_once()
+        self.spawn.assert_awaited_once()
+        self.notice.assert_called_once()
+
+    async def test_blocked_output_stops_playback_but_keeps_microphone(self):
+        self.begin()
+        self.player.stdin.drain.side_effect = TimeoutError
+        await listen(incoming(), self.log, self.notice)
+        self.player.terminate.assert_called_once()
+        self.assertEqual(self.log.audio.failed, {"sink"})
+        self.assertTrue((await self.mic.recv()).to_ndarray().any())
+
+    async def test_hangup_while_opening_microphone_does_not_start_read(self):
+        self.begin()
+
+        async def close_while_opening(*args, **kwargs):
+            self.mic.stopped.set()
+            return self.recorder
+
+        self.spawn.side_effect = close_while_opening
+        with self.assertRaises(MediaStreamError):
+            await self.mic.recv()
+        self.recorder.stdout.readexactly.assert_not_awaited()
+        self.recorder.terminate.assert_called_once()

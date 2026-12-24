@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -103,6 +104,8 @@ def _wpctl(*args):
 class UsbAudio:
     def __init__(self):
         self.current = Headset()
+        self.discovering = True
+        self.probe_failed_at = None
         self.status = "USB 이어폰과 마이크를 확인하고 있어요."
         self._card = self._attempt = None
         self._levels = {}
@@ -113,6 +116,9 @@ class UsbAudio:
             raw = subprocess.check_output(["pw-dump"], timeout=3, stderr=subprocess.DEVNULL)
             self._update(json.loads(raw), preferences)
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
+            if self.probe_failed_at is None:
+                self.probe_failed_at = time.monotonic()
+            self.discovering = True
             self.current = Headset()
             self._levels.clear()
             self.status = "소리 장치를 확인하지 못했어요. 연결을 확인해 주세요."
@@ -126,6 +132,8 @@ class UsbAudio:
         if profile is not None and self._attempt != profile:
             # 출력 전용으로 열린 경우 같은 카드에 있는 양방향 설정을 한 번만 시도해요.
             self._attempt = profile
+            self.probe_failed_at = None
+            self.discovering = True
             self.current = Headset()
             self.status = "이어폰과 마이크를 함께 연결하고 있어요."
             _wpctl("set-profile", card, profile)
@@ -148,4 +156,6 @@ class UsbAudio:
                 else:
                     self._levels[key] = (target, level)
         self.current = device
+        self.probe_failed_at = None
+        self.discovering = False
         self.status = "소리 크기를 조절하지 못했어요." if warning else device.status
