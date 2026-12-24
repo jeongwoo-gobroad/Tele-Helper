@@ -11,9 +11,10 @@ from ..helper import with_particle
 from ..solar import DAEGU, coordinates, daylight
 from ..store import DEFAULTS, LIMITS, LOCAL_VOICES, VOICES
 from .icons import flag
+from .volume import HeadsetButton, VolumePanel
 from .wifi import WifiBadge, WifiPane
 from .widgets import (
-    BLUE, CENTER, GREEN, INK, LEFT, RED, SUBTLE, TEAL,
+    BLUE, CENTER, INK, LEFT, RED, SUBTLE, TEAL,
     Bubble, Feed, ReplyOption, SourceCard, Style, Tile, add_chart, add_sources, article, column,
     korean_date, menu_for, practice_button, row, stepper,
 )
@@ -78,12 +79,14 @@ class Window(QWidget):
         self.mode = "home"
         self.active = False
         self.page = None
+        self.volume_panel = None
+        # 첫 화면을 그리는 중에 USB 검색이 끝나도 연결 신호를 놓치지 않게 해요.
+        backend.changed.connect(self._event)
+        backend.frame.connect(self._frame)
         self._home()
         self.clock = QTimer(self)
         self.clock.timeout.connect(self._tick)
         self.clock.start(10_000)
-        backend.changed.connect(self._event)
-        backend.frame.connect(self._frame)
 
     def _tick(self):
         now = korean_time()
@@ -112,8 +115,8 @@ class Window(QWidget):
             self.audio_badge = None
             size = 20 if self.mode == "home" else 21
             return self.theme.label("장치 모의 입력", size, TEAL, True, wrap=False)
-        self.audio_badge = self.theme.glyph("headset-off", 36, RED)
-        self.audio_badge.setObjectName("audio-status")
+        self.audio_badge = HeadsetButton(self.theme)
+        self.audio_badge.clicked.connect(self._toggle_volume)
         self._update_audio_badge()
         return self.audio_badge
 
@@ -121,11 +124,30 @@ class Window(QWidget):
         if self.audio_badge is None:
             return
         connected = getattr(self.backend, "audio_connected", False)
-        self.audio_badge.setAccessibleName("음성 장치 연결" if connected else "음성 장치 미연결")
-        self.audio_badge.setProperty("tint", GREEN if connected else RED)
-        self.theme.draw_icon(self.audio_badge, "headset" if connected else "headset-off")
+        self.audio_badge.set_connected(connected)
+        if self.volume_panel:
+            self.volume_panel.set_connected(connected)
+
+    def _toggle_volume(self):
+        if self.volume_panel:
+            self._close_volume()
+            return
+        panel = VolumePanel(self.content, self.theme, self.prefs["volume"])
+        self.volume_panel = panel
+        panel.dismiss.connect(self._close_volume)
+        panel.level.connect(lambda value: self.backend.action("settings", {"volume": value}))
+        panel.set_connected(getattr(self.backend, "audio_connected", False))
+        panel.open_below(self.audio_badge)
+
+    def _close_volume(self):
+        if self.volume_panel:
+            panel, self.volume_panel = self.volume_panel, None
+            panel.hide()
+            panel.flush()
+            panel.deleteLater()
 
     def _shell(self, title="", subtitle=""):
+        self._close_volume()
         if self.page:
             self.layout_box.removeWidget(self.page)
             self.page.hide()
@@ -223,7 +245,9 @@ class Window(QWidget):
         self.furigana = False
 
     def _back(self):
-        if self.source_card:
+        if self.volume_panel:
+            self._close_volume()
+        elif self.source_card:
             self._close_source()
         elif self.step == "wifi":
             self.wifi_pane.back()
@@ -241,6 +265,7 @@ class Window(QWidget):
             self._home()
 
     def closeEvent(self, event):
+        self._close_volume()
         self._leave()
         super().closeEvent(event)
 
@@ -539,8 +564,8 @@ class Window(QWidget):
         self.deep_prompt.hide()
         self._sync()
 
-    def _bubble(self, author, text, own=False, scroll=True):
-        bubble = Bubble(self.theme, author, text, own, furigana=self.furigana)
+    def _bubble(self, author, text, own=False, scroll=True, *, markdown=False):
+        bubble = Bubble(self.theme, author, text, own, furigana=self.furigana, markdown=markdown)
         self.feed.append(bubble, scroll)
         return bubble
 
@@ -555,7 +580,7 @@ class Window(QWidget):
             self.wait_text = ("웹에서 찾아보고 있어요.\n" if search else "") + (
                 "고성능 모델이라 응답 속도가 느릴 수 있습니다"
             )
-        self.pending = self._bubble("AI", self.wait_text + "…")
+        self.pending = self._bubble("AI", self.wait_text + "…", markdown=self.mode == "chat")
         self.dots = 0
         self.wait_timer.start()
         self._sync()
@@ -571,7 +596,7 @@ class Window(QWidget):
         if self.review_button and self.sent_speech:
             self.review_ready = True
         self._message("")
-        bubble = self.pending or self._bubble("AI", "")
+        bubble = self.pending or self._bubble("AI", "", markdown=self.mode == "chat")
         self.pending = None
         self.feed.follow(bubble)
         self._decorate_reply(bubble, data)
@@ -1076,7 +1101,8 @@ class Window(QWidget):
         for message in messages:
             own = message["role"] == "user"
             other = self.helper_name if record.get("mode") == "remote" else "AI"
-            bubble = self._bubble("나" if own else other, message["content"], own, scroll=False)
+            bubble = self._bubble("나" if own else other, message["content"], own, scroll=False,
+                                  markdown=not own and record.get("mode") == "chat")
             if not own and record.get("mode") in ("chat", "assist", "learn"):
                 self._decorate_reply(bubble, message)
 

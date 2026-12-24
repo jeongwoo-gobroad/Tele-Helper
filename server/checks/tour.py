@@ -102,7 +102,7 @@ def render(folder, clock):
     say("지구와 화성의 달은 몇 개인가요?")
     tap("send")
     demo.changed.emit("reply", {
-        "text": "지구는 달이 한 개, 화성은 두 개예요.",
+        "text": "지구는 달이 **한 개**, 화성은 **두 개**예요.",
         "chart": [{"label": "지구", "value": 1}, {"label": "화성", "value": 2}],
         "unit": "개",
         "sources": [{"title": "NASA · 태양계의 위성", "url": "https://science.nasa.gov/solar-system/moons/"}],

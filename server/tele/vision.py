@@ -92,7 +92,7 @@ class Detector:
 
     def locate(self, frame):
         # 가까운 거치대에서는 휴대전화가 프레임을 거의 채워요.
-        for size in (640, 224):
+        for size in (640, 448, 224):
             box = self._detect(frame, size)
             if box is not None:
                 return box
@@ -115,6 +115,10 @@ class Detector:
             if scores[i] < 0.25:
                 break
             a, b, c, d = (pred[:4, i] - [x, y, x, y]) / scale
+            # 테두리가 프레임 끝에 닿으면 예측 좌표가 몇 픽셀씩 음수가 될 수 있어요.
+            if a < -w * .008 or c > w * 1.008:
+                continue
+            a, c = max(a, 0), min(c, w)
             if (
                 0.34 < (c - a) / max(1, d - b) < 0.70
                 and 0.52 * h < d - b < 0.99 * h
@@ -280,6 +284,23 @@ def annotated(frame, mark):
     return image
 
 
+def _configure_camera(camera, controls):
+    options = {"main": {"size": (1536, 864), "format": "RGB888"}, "buffer_count": 3}
+    model = camera.camera_properties.get("Model", "").lower()
+    # IMX708에서 출력과 같은 센서 모드를 고르면 거치대 양옆이 잘려요.
+    if model.startswith("imx708") and any(
+        mode["size"] == (2304, 1296) and mode["bit_depth"] == 10
+        for mode in camera.sensor_modes
+    ):
+        options["sensor"] = {"output_size": (2304, 1296), "bit_depth": 10}
+    if "AfMode" in camera.camera_controls:
+        focus = {"AfMode": controls.AfModeEnum.Continuous}
+        if "AfRange" in camera.camera_controls:
+            focus["AfRange"] = controls.AfRangeEnum.Macro
+        options["controls"] = focus
+    camera.configure(camera.create_video_configuration(**options))
+
+
 class Camera:
     def __init__(self, mock, error):
         self.mock = mock
@@ -305,15 +326,12 @@ class Camera:
                 if not self.closed.is_set():
                     self.view = phone_view(frame, box if detected is None else detected)
                 return
+            from libcamera import controls
             from picamera2 import Picamera2
 
             net = Detector()
             camera = Picamera2()
-            camera.configure(
-                camera.create_video_configuration(
-                    main={"size": (1536, 864), "format": "RGB888"}, buffer_count=3
-                )
-            )
+            _configure_camera(camera, controls)
             camera.start()
             rotate = int(os.getenv("TELE_ROTATION", "90"))
             turn = {

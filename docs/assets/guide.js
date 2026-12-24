@@ -84,7 +84,7 @@ const screens = [
     steps: [
       label('‘웹 참고’로 검색을 요청하고, 복잡한 비교에는 ‘깊은 사고’도 켜 보세요. 숫자는 막대그래프로 비교할 수 있어요.', 'Check ‘웹 참고’ to require a search. For complex comparisons, turn on Deep thinking too. Bar charts help compare numbers.'),
       label('“쿠팡은 얼마예요?”라고 물어보세요. 공개 상품 페이지에서 현재가를 확인할 수 있는지 알려 줘요. 배송비와 쿠폰·회원 할인도 살펴보세요.', 'Ask for a price on Coupang. AI tells you if it can verify a current price on a public product page. Check shipping, coupons and membership discounts too.'),
-      label('답변 아래 ‘QR코드 표시하기’를 누르면 접힌 코드가 펼쳐져요. 휴대폰 카메라로 비춰 원문을 확인해요.', 'Choose ‘QR코드 표시하기’ below the answer to reveal the code. Scan it with your phone to read the source.')
+      label('답변은 제목과 목록으로 읽기 쉽게 보여요. 길면 오른쪽 막대를 길게 눌러 굵게 만든 뒤 위아래로 끌어 보세요. 아래 ‘QR코드 표시하기’를 누르면 휴대폰으로 출처를 확인할 수 있어요.', 'Replies can include headings and lists. Hold the scroll bar on the right to widen it, then drag through the answer. Choose ‘QR코드 표시하기’ to scan the source with your phone.')
     ],
     related: 'history', action: label('지난 대화와 출처 찾기', 'Find past chats and sources')
   },
@@ -151,7 +151,7 @@ const screens = [
     id: 'settings', icon: 'adjust', name: label('설정', 'Settings'),
     title: label('장치와 화면 설정 바꾸기', 'Adjust devices and display settings'),
     steps: [
-      label('‘디버깅’을 켜면 카메라와 소리를 모의 처리해요. 끄면 와이파이 옆에 헤드셋이 보여요. 녹색이면 이어폰과 마이크가 모두 연결됐어요. 빨간 사선이 보이면 설정에서 어느 쪽이 빠졌는지 확인하세요.', 'Debugging simulates the camera and audio. Turn it off to see a headset beside Wi-Fi. Green means both the earpiece and microphone are connected. A red slash means you should check which one is missing in Settings.'),
+      label('‘디버깅’을 끄고 와이파이 옆 헤드셋을 누르면 소리를 조절할 수 있어요. 녹색이면 이어폰과 마이크가 모두 연결됐어요. 빨간 사선이 보이면 설정에서 어느 쪽이 빠졌는지 확인하세요.', 'Turn off Debugging and tap the headset beside Wi-Fi to adjust volume. Green means both the earpiece and microphone are connected. If you see a red slash, check which one is missing in Settings.'),
       label('화면 모드와 글자 크기, 소리와 마이크 증폭을 바꿔요. 자동 모드는 대구의 일출과 일몰을 따라요. 기본 5분 뒤 어두워진 화면은 처음 누르면 밝아져요. 0분을 고르면 계속 밝게 유지돼요.', 'Set the theme, text size, volume and microphone gain. Auto follows sunrise and sunset in Daegu. By default, the screen dims after five idle minutes. Tap once to wake it or choose 0 to disable dimming.'),
       label('AI 지원에서 ‘잘 안돼요’로 몇 번 연속 답하면 ‘깊은 사고’를 제안할지 정해요. 기본은 2회예요. 1~10회로 바꾸거나 0회로 제안만 끌 수 있어요.', 'Choose how many times in a row you answer “It didn’t work” before phone help offers Deep thinking. Choose 1–10 replies (default 2), or 0 to turn off suggestions.')
     ],
@@ -310,7 +310,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.2.0-usb';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.2.0-volume';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);

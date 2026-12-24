@@ -8,6 +8,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtGui import QImage
 
 from .helper import helper_name, with_particle
+from .markdown import ChatDocument
 from .services import Services, ServiceError
 from .services import lesson
 from .services.usb_audio import alsa_duplex_present
@@ -40,6 +41,7 @@ class Controller(QObject):
     frame = pyqtSignal(object)
     queued = pyqtSignal(int, str, object)
     saved = pyqtSignal()
+    audio_checked = pyqtSignal()
 
     def __init__(self, db_path, services=None):
         super().__init__()
@@ -70,10 +72,12 @@ class Controller(QObject):
         self.usb_timer.setInterval(2000)
         self.usb_timer.timeout.connect(self._poll_usb)
         self.usb_job = None
+        self.audio_checked.connect(self._finish_audio_check)
         self._configure_devices()
 
     def _configure_devices(self):
         self.usb_timer.stop()
+        self._audio_pending = False
         choice = self.preferences["debugging"]
         if choice is not None:
             flag = "1" if choice or self.offline else "0"
@@ -98,8 +102,12 @@ class Controller(QObject):
     def _poll_usb(self):
         usb = self.usb
         services = self.services
-        if (not usb and self.mock) or (self.usb_job and not self.usb_job.done()):
+        if not usb and self.mock:
             return
+        if self.usb_job and not self.usb_job.done():
+            self._audio_pending = True
+            return
+        self._audio_pending = False
         values = self.preferences.copy()
 
         def refresh():
@@ -117,6 +125,16 @@ class Controller(QObject):
                 self.changed.emit("usb", {})
 
         self.usb_job = self.work.submit(refresh)
+        self.usb_job.add_done_callback(self._notify_audio_check)
+
+    def _notify_audio_check(self, _job):
+        if not sip.isdeleted(self):
+            self.audio_checked.emit()
+
+    def _finish_audio_check(self):
+        # 장치를 확인하는 도중 움직인 슬라이더는 마지막 값만 바로 반영해요.
+        if self._audio_pending:
+            self._poll_usb()
 
     def _prepare_voice(self):
         # 낭독과 같은 작업 큐를 써서 첫 문장이 바로 와도 모델은 한 번만 열어요.
@@ -184,7 +202,9 @@ class Controller(QObject):
                     if data.get(key):
                         message[key] = data[key]
             self.messages.append(message)
-            self._speak(data["text"])
+            spoken = ChatDocument(data["text"]).toPlainText() if self.mode == "chat" else data["text"]
+            if spoken.strip():
+                self._speak(spoken)
         self.changed.emit(event, data)
         if (event == "reply" and self.mode == "assist" and not self.suggested_deep
                 and 0 < self.preferences["deep_after"] <= self.retries):
@@ -214,7 +234,7 @@ class Controller(QObject):
                 return
             self.changed.emit("status", {"text": "AI 목소리를 준비하고 있어요.", "busy": True})
             self.sample_job = self._run("status", play, self.audio)
-        elif options["ai_volume"]:
+        elif self.preferences["volume"] and options["ai_volume"]:
             self._run("spoken", play, self.audio)
 
     def _refresh_history(self):

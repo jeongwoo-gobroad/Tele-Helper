@@ -77,7 +77,11 @@ nmcli general permissions
 
 ## 휴대전화 검출
 
-모의 입력은 기준 휴대전화와 촬영 영역을 약 6 px/mm로 그립니다. 실제와 같은 YOLO 검출을 먼저 시도하고, 모의 입력에서만 가중치가 없거나 미검출이면 설계 경계를 사용합니다. COCO 휴대전화 점수 0.25 이상인 중앙 세로 물체를 찾습니다. 긴 변 640픽셀에서 실패하면 224픽셀로 축소한 뒤 여백을 채워 재검사합니다. 검출된 상자 위치를 이전 위치와 평활화하며, 실제 입력에서 찾지 못하면 공유 영상을 비웁니다. 모의 입력으로 실물 검출 성능을 판단할 수 없습니다. [격자 계산과 시험](services.md#화면-비율과-밀도에-맞춘-격자)
+Camera Module 3(IMX708)가 2304×1296 10비트 센서 모드를 지원하면 전체 화각을 사용해 1536×864로 줄입니다. 지원되는 카메라에서 연속 자동 초점과 근거리 범위를 켭니다. 모드가 없는 모듈은 기본 센서 설정을 사용합니다. 기기의 회전 설정은 유지됩니다.
+
+YOLO는 긴 변 640, 448, 224픽셀 순으로 검사하고 COCO 휴대전화 점수 0.25 이상인 중앙 세로 물체를 찾으면 멈춥니다. 좌우 경계 예측이 화면 폭의 0.8% 이하로 벗어나면 프레임 안으로 제한합니다. 더 많이 벗어나거나 위아래가 잘린 후보는 제외합니다. 검출 상자는 이전 위치와 평활화하며 실제 입력에서 찾지 못하면 공유 영상을 비웁니다. 휴대전화의 네 모서리가 모두 보이도록 거치하세요.
+
+모의 입력은 기준 휴대전화와 촬영 영역을 약 6 px/mm로 그립니다. 실제와 같은 YOLO 검출을 먼저 시도하고, 모의 입력에서만 가중치가 없거나 미검출이면 설계 경계를 사용합니다. [격자 계산과 시험](services.md#화면-비율과-밀도에-맞춘-격자)
 
 ## 검증 및 자료 출처
 
@@ -105,6 +109,8 @@ The device defaults to on-device speech. On the tested 8 GB Pi 5, the three lang
 Use a digital USB Audio Class headset with microphone and a data-capable adapter. Check `arecord -l`, `aplay -l` and `wpctl status`. A dummy sink can accept audio without producing sound. With `TELE_OFFLINE=0`, clear Debugging in Settings, confirm both endpoints and try each language at low volume. Verify speech intelligibility and that recording stops playback.
 
 ## Camera setup
+
+On a supported IMX708 the app requests the 2304×1296 10-bit full-width sensor mode and scales to 1536×864. Continuous autofocus and the close focus range are enabled when supported. Keep all four phone corners in view. Small lateral prediction errors up to 0.8% of the frame width are clipped at the image boundary.
 
 Put the phone in the rear dock facing the camera on the back of the front display. Reach in from the side to tap the phone. The Astra design assumes a portrait 7-inch Touch Display 2 and a standard Camera Module 3. The 83 × 168 × 12 mm reference phone sits about 163.57 mm from the lens. The nominal field is 122.31 × 212.45 mm.
 

@@ -12,8 +12,10 @@ from PyQt6.QtWidgets import (
     QScroller, QSizePolicy, QVBoxLayout, QWidget,
 )
 
+from ..markdown import MarkdownLabel
 from .icons import icon
 from .ruby import RubyLabel
+from .scroll import TouchScrollBar
 
 INK = "ink"
 SUBTLE = "subtle"
@@ -118,9 +120,6 @@ class Style:
         c = self.colors = {name: pair[int(dark)] for name, pair in COLORS.items()}
         rules = f"""
             QWidget#tele, QScrollArea, QWidget#feed {{ background:{c['paper']}; border:0; }}
-            QScrollBar:vertical {{ width:8px; background:transparent; }}
-            QScrollBar::handle:vertical {{ min-height:30px; background:{c['scroll']}; border-radius:4px; }}
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height:0; }}
             QFrame#footer {{ background:{c['surface']}; border-top:1px solid {c['line']}; }}
             QFrame#divider {{ background:{c['scroll']}; }}
             QFrame#panel {{ background:{c['surface']}; border-radius:{self.px(24)}px; }}
@@ -360,13 +359,13 @@ class Tile(QAbstractButton):
 
 
 class Bubble(QFrame):
-    def __init__(self, style, author, text, own=False, *, furigana=False):
+    def __init__(self, style, author, text, own=False, *, furigana=False, markdown=False):
         super().__init__()
         self.setObjectName("panel")
         self.setProperty("own", own)
         body = column(self, style.px(21), style.px(6))
         self.author = style.label(author, 23, BLUE if own else TEAL, True)
-        self.message = style.label(text, 29, furigana=furigana)
+        self.message = MarkdownLabel(style, text) if markdown else style.label(text, 29, furigana=furigana)
         body.addWidget(self.author)
         body.addWidget(self.message)
 
@@ -379,6 +378,8 @@ class Feed(QScrollArea):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBar(TouchScrollBar(style))
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         QScroller.grabGesture(self.viewport(), QScroller.ScrollerGestureType.TouchGesture)
         body = QWidget()
         body.setObjectName("feed")
@@ -393,6 +394,7 @@ class Feed(QScrollArea):
         self.verticalScrollBar().actionTriggered.connect(self._detach)
         self.verticalScrollBar().sliderPressed.connect(self._detach)
         scroller = QScroller.scroller(self.viewport())
+        self.verticalScrollBar().sliderPressed.connect(scroller.stop)
         scroller.stateChanged.connect(self._scroll_state)
 
     def _scroll_state(self, state):
