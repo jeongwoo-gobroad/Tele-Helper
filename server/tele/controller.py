@@ -141,6 +141,10 @@ class Controller(QObject):
         if self.preferences["tts_engine"] == "local" and self.services.local_synthesis_enabled:
             self.audio.submit(self.services.preload_local)
 
+    @property
+    def camera_edge(self):
+        return getattr(self.camera, "edge", "")
+
     def _preview(self):
         if not self.camera:
             return

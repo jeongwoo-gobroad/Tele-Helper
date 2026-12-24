@@ -94,6 +94,33 @@ class WindowTest(unittest.TestCase):
         self.assertNotIn(("shutdown", {}), self.backend.calls)
         self.assertNotIn(("enter", {"mode": "remote"}), self.backend.calls)
 
+    def test_position_hint_is_local_and_leaves_room_for_the_preview(self):
+        frame = QImage(480, 960, QImage.Format.Format_RGB32)
+        frame.fill(Qt.GlobalColor.white)
+        for mode, font in (("assist", 100), ("assist", 120), ("remote", 120)):
+            self.backend.changed.emit("settings", {"font": font})
+            self.tap("home")
+            self.tap(mode)
+            if mode == "remote":
+                self.tap("confirm")
+            for edge, direction in (("left", "오른쪽"), ("right", "왼쪽")):
+                self.backend.camera_edge = edge
+                self.backend.frame.emit(frame)
+                self.app.processEvents()
+                self.backend.frame.emit(frame)
+                hint = self.w.position_hint
+                self.assertTrue(hint.isVisible())
+                self.assertIn(direction, hint.text())
+                self.assertGreater(hint.y(), self.w.preview.geometry().bottom())
+                self.assertLessEqual(self.w.preview.pixmap().height(), self.w.preview.height())
+                self.assertEqual(self.w.size(), QSize(720, 1280))
+            self.backend.frame.emit(None)
+            self.assertTrue(self.w.position_hint.isHidden())
+            self.backend.camera_edge = ""
+            self.backend.frame.emit(frame)
+            self.assertTrue(self.w.position_hint.isHidden())
+            self.tap("home")
+
     def test_explicit_screen_sharing_consent_and_disconnect(self):
         self.tap("remote")
         self.tap("cancel")

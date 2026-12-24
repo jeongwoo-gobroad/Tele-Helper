@@ -64,7 +64,7 @@ nmcli general permissions
 
 | 사진 | 영상 처리 | 쓰임 |
 |---|---|---|
-| 원본 영역 `image` | 검출 영역의 원래 해상도를 유지하며 수평을 보정합니다. 격자는 그리지 않습니다. | 글씨와 아이콘을 읽습니다. |
+| 원본 영역 `image` | 원본을 미리 축소하지 않고 수평을 보정합니다. 네 모서리를 모두 담아 가로·세로 픽셀 수가 달라질 수 있습니다. | 글씨와 아이콘을 읽습니다. |
 | 격자 사진 `overlay` | 미리보기의 휴대전화 영역에 격자와 칸 이름을 그립니다. | 누를 곳을 가리킬 칸이나 격자 교차점을 고릅니다. |
 
 기기는 전송 당시의 휴대전화 경계와 격자 크기를 이용해 [AI가 지정한 위치](services.md#ai-지원의-위치-표시)를 480 × 960 영상 좌표로 바꿉니다. `cell`이면 해당 칸을 반투명하게 채우고 테두리를 그립니다. `point`이면 고른 칸의 한 모서리를 중심으로 반투명 원을 그립니다. 4열 8행 격자에서 B3의 오른쪽 아래와 C4의 왼쪽 위는 같은 교차점입니다.
@@ -79,7 +79,7 @@ nmcli general permissions
 
 Camera Module 3(IMX708)가 2304×1296 10비트 센서 모드를 지원하면 전체 화각을 사용해 1536×864로 줄입니다. 지원되는 카메라에서 연속 자동 초점과 근거리 범위를 켭니다. 모드가 없는 모듈은 기본 센서 설정을 사용합니다. 기기의 회전 설정은 유지됩니다.
 
-YOLO는 긴 변 640, 448, 224픽셀 순으로 검사하고 COCO 휴대전화 점수 0.25 이상인 중앙 세로 물체를 찾으면 멈춥니다. 좌우 경계 예측이 화면 폭의 0.8% 이하로 벗어나면 프레임 안으로 제한합니다. 더 많이 벗어나거나 위아래가 잘린 후보는 제외합니다. 검출 상자는 이전 위치와 평활화하며 실제 입력에서 찾지 못하면 공유 영상을 비웁니다. 휴대전화의 네 모서리가 모두 보이도록 거치하세요.
+YOLO는 긴 변 640, 448, 224픽셀 순으로 검사하고 COCO 휴대전화 점수 0.25 이상인 중앙 세로 물체를 찾으면 멈춥니다. 좌우 경계 예측이 화면 폭의 0.8% 이하로 벗어나면 프레임 안으로 제한합니다. 더 많이 벗어나거나 위아래가 잘린 후보는 제외합니다. 가까운 위치에서 다시 검출하면 넓어진 쪽은 즉시 반영하고 좁아진 쪽만 이전 좌표와 섞어 떨림을 줄입니다. 휴대전화가 보이지 않으면 공유 영상을 비웁니다. 휴대전화의 네 모서리가 모두 보이도록 거치하세요.
 
 모의 입력은 기준 휴대전화와 촬영 영역을 약 6 px/mm로 그립니다. 실제와 같은 YOLO 검출을 먼저 시도하고, 모의 입력에서만 가중치가 없거나 미검출이면 설계 경계를 사용합니다. [격자 계산과 시험](services.md#화면-비율과-밀도에-맞춘-격자)
 
@@ -89,7 +89,9 @@ YOLO는 긴 변 640, 448, 224픽셀 순으로 검사하고 COCO 휴대전화 점
 
 1. 실제 카메라에서 YOLO가 휴대전화를 찾을 때마다 [수평 보정 코드](../server/tele/leveling.py)가 상자 안의 긴 선분을 분석합니다. 네 변마다 보이는지, 중심에서 얼마나 떨어졌는지, 어느 쪽으로 기울었는지를 구합니다.
 2. Pi의 12→16→2 신경망이 이 특징으로 전체 회전과 원근에 따른 위아래 가로선의 기울기 차이를 예측합니다. 연속 검출에서 작은 흔들림만 완화합니다. 휴대전화를 놓친 경우 이전 예측을 버립니다.
-3. 검출 영역 안에서 회전과 원근 보정을 한 번에 적용합니다. 미리보기, AI 입력 두 장과 가족 통화 영상은 같은 보정 결과를 사용합니다. 카메라 밖으로 잘린 화면은 복원할 수 없습니다.
+3. 네 모서리가 보정 뒤 어디로 이동할지 계산하고, 그 네 점을 모두 담을 바탕을 만듭니다. 그 위에 회전과 원근 보정을 한 번에 적용합니다. 바탕에 새로 생긴 빈 곳은 단색으로 채우며 검출 영역 바깥을 더 촬영해 붙이지 않습니다. 미리보기, AI 입력 두 장과 가족 통화 영상은 같은 결과를 사용합니다.
+
+검출 영역이 원본 영상의 왼쪽이나 오른쪽 끝에 폭의 1% 이내로 다가가면 부모님 화면에서 반대 방향으로 조금 옮기도록 안내합니다. 여유가 3%를 넘거나 검출이 끊기면 문구를 숨깁니다. 이 안내는 카메라 화면 밖에 둡니다. 실제로 촬영되지 않은 부분은 복원할 수 없으므로 안내가 계속되면 카메라의 중심과 거치대 위치도 확인하세요.
 
 가중치가 없거나 테두리가 불명확한 경우, 선들의 방향이 충돌하는 경우, 예측한 회전이 ±9° 또는 기울기 차이가 ±5° 범위를 벗어난 경우에는 해당 검출 영역을 그대로 표시합니다. 전화기 자체가 검출되지 않으면 영상과 이전 표시를 지웁니다.
 
@@ -128,6 +130,6 @@ Put the phone in the rear dock facing the camera on the back of the front displa
 
 Check all four corners with a non-sensitive test screen. Configure the OS display orientation separately from `TELE_ROTATION` (90° by default, 270° for an inverted mount). Verify text focus, screen reflections, finger occlusion, phone removal and pointer alignment on real hardware. The supplied CAD checks and mock camera cannot establish real-world detection accuracy or mechanical safety.
 
-Each live detection feeds edge features to a small network trained on synthetic projections on the Pi. It estimates roll and perspective independently of the mount setting. Unreliable estimates leave the crop unchanged. The preview, family video and both guidance JPEGs use the same corrected crop. The Pi sends it at its original resolution and as a gridded copy from the preview, both without the outer margins. Cover private details before sending a question or reporting progress. The detector can include surrounding objects and cannot redact notifications.
+Each live detection feeds edge features to a small network trained on synthetic projections on the Pi. It estimates roll and perspective independently of the mount setting. Unreliable estimates leave the crop unchanged. The output canvas fits all four transformed corners without sampling outside the crop. If the box approaches a side of the sensor frame, a local prompt below the preview indicates which way to move the phone. The preview, family video and both guidance JPEGs use the same corrected crop. The Pi sends it at native detail and as a gridded copy from the preview, both without the outer margins. Cover private details before sending a question or reporting progress. The detector can include surrounding objects and cannot redact notifications.
 
 A low-confidence answer triggers one web check with the same images. That check must return a valid HTTPS source. The Pi uses the phone bounds at the time of the request to highlight a whole cell or to center a circle on one of its four corners. It leaves the preview unmarked when the model selects `none` or the search check fails. If the phone or screen has moved, check the control before tapping.

@@ -105,10 +105,17 @@ def level_crop(roi, level):
     c, s = cos(angle), sin(angle)
     # 가로선의 기울기 차이를 좌우 배율로 보정하고 회전까지 한 번에 적용해요.
     center = np.array([[1, 0, -x], [0, 1, -y], [0, 0, 1]])
-    restore = np.array([[1, 0, x], [0, 1, y], [0, 0, 1]])
     adjust = np.array([[c, s, 0], [-s, c, 0], [tan(radians(level.skew)) / h, 0, 1]])
+    transform = adjust @ center
+    corners = np.float64([[[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]])
     try:
-        return cv2.warpPerspective(roi, restore @ adjust @ center, (w, h),
+        # 보정 뒤 네 모서리가 모두 들어가도록 바탕만 넓혀요. 원본은 축소하지 않아요.
+        projected = cv2.perspectiveTransform(corners, transform)[0]
+        low = projected.min(axis=0)
+        width, height = np.ceil(projected.max(axis=0) - low).astype(int) + 3
+        shift = np.eye(3)
+        shift[:2, 2] = 1 - low
+        return cv2.warpPerspective(roi, shift @ transform, (int(width), int(height)),
                                    borderMode=cv2.BORDER_CONSTANT, borderValue=(240, 235, 228))
     except cv2.error:
         return roi

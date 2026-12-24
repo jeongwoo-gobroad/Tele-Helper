@@ -310,6 +310,16 @@ def _orient(frame, rotation):
     return cv2.rotate(frame, turn[rotation]) if rotation in turn else frame
 
 
+def _frame_edge(box, width, previous=""):
+    if box is None:
+        return ""
+    # 테두리가 조금 흔들려도 안내가 깜빡이지 않게 해제할 때는 여유를 둬요.
+    for side, gap in (("left", box[0]), ("right", width - box[2])):
+        if gap <= width * (.03 if side == previous else .01):
+            return side
+    return ""
+
+
 class PhoneTracker:
     def __init__(self, detector):
         self.detector = detector
@@ -322,7 +332,11 @@ class PhoneTracker:
             return None
         stable = self.box is not None and np.max(abs(box - self.box)) <= 40
         if stable:
-            box = self.box * .65 + box * .35
+            # 새로 보인 가장자리는 바로 포함하고, 상자가 줄어들 때만 천천히 따라가요.
+            smooth = self.box * .65 + box * .35
+            smooth[:2] = np.minimum(smooth[:2], box[:2])
+            smooth[2:] = np.maximum(smooth[2:], box[2:])
+            box = smooth
         x1, y1, x2, y2 = map(round, box)
         level = estimate_level(frame[y1:y2, x1:x2])
         # 작은 흔들림만 줄이고, 전화기를 돌리거나 다시 놓으면 새 예측을 즉시 써요.
@@ -338,6 +352,7 @@ class Camera:
         self.mock = mock
         self.error = error
         self.view = None
+        self.edge = ""
         self.mark = None
         self.closed = threading.Event()
         self._detector = ThreadPoolExecutor(max_workers=1)
@@ -373,6 +388,7 @@ class Camera:
                 if check is None or check.done():
                     if check is not None:
                         tracked = check.result()
+                        self.edge = _frame_edge(tracked[0] if tracked else None, frame.shape[1], self.edge)
                         if tracked is None:
                             self.view = self.mark = None
                     check = self._detector.submit(tracker.locate, frame)
@@ -385,6 +401,7 @@ class Camera:
                 self.error("카메라 연결과 전화기 인식 파일을 확인해 주세요.")
         finally:
             if camera:
+                self.edge = ""
                 self.view = self.mark = None
                 camera.close()
 

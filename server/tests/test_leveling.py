@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 from tele import leveling, train_level
 from tele.leveling import Level, estimate_level, level_crop
-from tele.vision import PhoneTracker, _orient, phone_view
+from tele.vision import PhoneTracker, _frame_edge, _orient, guidance_images, phone_view
 
 
 def tilted_phone(degrees):
@@ -83,6 +83,44 @@ class LevelingTests(unittest.TestCase):
             cv2.line(image, (14, y), (286, y + 38), (255, 255, 255), 2)
         self.assertIsNone(estimate_level(image))
 
+    def test_all_six_side_markers_survive_leveling_preview_and_jpeg(self):
+        h, w = 1200, 584
+        roi = np.zeros((h, w, 3), np.uint8)
+        for x in (4, w - 5):
+            for y in (4, h // 2, h - 5):
+                cv2.circle(roi, (x, y), 3, (0, 255, 0), -1)
+        self.assertIs(level_crop(roi, Level()), roi)
+        for roll, skew in ((0, 0), (-.9, 3), (.9, -3), (5, 0), (0, 5),
+                           (9, 5), (9, -5), (-9, 5), (-9, -5)):
+            with self.subTest(roll=roll, skew=skew):
+                view = phone_view(roi, (0, 0, w, h), Level(roll, skew))
+                data = guidance_images(view.phone, view.original)
+                sent = cv2.imdecode(np.frombuffer(data["image"], np.uint8), cv2.IMREAD_COLOR)
+                self.assertEqual(sent.shape, view.original.shape)
+                for image in (view.original, view.phone, sent):
+                    mask = cv2.inRange(image, (0, 128, 0), (90, 255, 90))
+                    count, _, stats, _ = cv2.connectedComponentsWithStats(mask)
+                    self.assertEqual(count, 7)
+                    self.assertGreaterEqual(stats[1:, cv2.CC_STAT_AREA].min(), 5)
+                    self.assertFalse(mask[[0, -1]].any() or mask[:, [0, -1]].any())
+
+    def test_box_smoothing_never_discards_newly_detected_sides(self):
+        frame = np.zeros((640, 420, 3), np.uint8)
+        detector = Mock()
+        tracker = PhoneTracker(detector)
+        for left, right in [(60, 360), (45, 370), (80, 389), (43, 361)]:
+            detector.locate.return_value = np.array([left, 0, right, 640])
+            box, _ = tracker.locate(frame)
+            self.assertLessEqual(box[0], left)
+            self.assertGreaterEqual(box[2], right)
+
+    def test_edge_warning_has_a_release_margin_and_resets_on_loss(self):
+        self.assertEqual(_frame_edge([2, 0, 560, 1000], 864), "left")
+        self.assertEqual(_frame_edge([300, 0, 864, 1000], 864), "right")
+        self.assertEqual(_frame_edge([300, 0, 849, 1000], 864, "right"), "right")
+        self.assertEqual(_frame_edge([300, 0, 830, 1000], 864, "right"), "")
+        self.assertEqual(_frame_edge(None, 864, "left"), "")
+
     def test_both_signs_straighten_phone_edges(self):
         for degrees in (4, -6):
             with self.subTest(degrees=degrees):
@@ -91,7 +129,7 @@ class LevelingTests(unittest.TestCase):
                 self.assertIsNotNone(level)
                 self.assertAlmostEqual(level.roll, degrees, delta=0.7)
                 result = level_crop(roi, level)
-                self.assertEqual(result.shape, roi.shape)
+                self.assertGreater(result.shape[1], roi.shape[1])
                 h, w = result.shape[:2]
                 for y in (h // 2 - 270, h // 2, h // 2 + 270):
                     pixels = result[y].astype(int)
@@ -127,7 +165,7 @@ class LevelingTests(unittest.TestCase):
         roi = frame[50:-50, 50:-50]
         roi[:] = (10, 10, 220)
         result = level_crop(roi, Level(6))
-        self.assertEqual(result.shape, roi.shape)
+        self.assertGreater(result.shape[1], roi.shape[1])
         self.assertEqual(result.dtype, roi.dtype)
         np.testing.assert_array_equal(result[300, 160], (10, 10, 220))
         corners = result[[0, 0, -1, -1], [0, -1, 0, -1]]

@@ -330,6 +330,9 @@ class Window(QWidget):
         self.preview.setMinimumHeight(self.p(220))
         self.preview.setObjectName("preview")
         self.body.addWidget(self.preview, stretch)
+        self.position_hint = self.theme.label("", 24, TEAL, True, CENTER)
+        self.position_hint.hide()
+        self.body.addWidget(self.position_hint)
 
     def _connect(self):
         self._shell(self._menu_title("remote"), "휴대전화 화면과 소리를 공유해요.")
@@ -719,6 +722,12 @@ class Window(QWidget):
         if not self.active or not self.preview:
             return
         self.phone_visible = isinstance(image, QImage) and not image.isNull()
+        edge = getattr(self.backend, "camera_edge", "") if self.phone_visible else ""
+        hint = {"right": "휴대전화를 왼쪽으로 조금 옮겨 주세요.",
+                "left": "휴대전화를 오른쪽으로 조금 옮겨 주세요."}.get(edge, "")
+        if hint != self.position_hint.text():
+            self.position_hint.setText(hint)
+            self.position_hint.setVisible(bool(hint))
         if not self.phone_visible:
             self.preview.setText("공유가 끝났어요." if self.mode == "remote" and self.status and "끝났어요" in self.status.text()
                                  else "휴대전화 화면이 잘 보이도록 놓아 주세요.")
