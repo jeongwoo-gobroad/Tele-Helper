@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 from .guidance import COLORS, VERTICES
+from .leveling import Level, estimate_level, level_crop
 from .services import ServiceError
 
 MODEL = Path(__file__).resolve().parents[1] / "models/yolo9_t.onnx"
@@ -147,11 +148,14 @@ class PhoneView(NamedTuple):
         }
 
 
-def phone_view(frame, box):
+def phone_view(frame, box, level=None):
     x1, y1, x2, y2 = map(round, box)
     roi = frame[y1:y2, x1:x2]
     if roi.size == 0:
         raise ServiceError(ALIGN)
+    # 휴대전화 안쪽만 보정해 원본과 미리보기, 통화의 좌표계를 하나로 유지해요.
+    if level is not None:
+        roi = level_crop(roi, level)
     # 여백에는 카메라 주변 대신 단색을 넣어요.
     out = np.full((HEIGHT, WIDTH, 3), (240, 235, 228), np.uint8)
     scale = min((WIDTH - 24) / roi.shape[1], (HEIGHT - 48) / roi.shape[0])
@@ -301,6 +305,34 @@ def _configure_camera(camera, controls):
     camera.configure(camera.create_video_configuration(**options))
 
 
+def _orient(frame, rotation):
+    turn = {90: cv2.ROTATE_90_CLOCKWISE, 270: cv2.ROTATE_90_COUNTERCLOCKWISE, 180: cv2.ROTATE_180}
+    return cv2.rotate(frame, turn[rotation]) if rotation in turn else frame
+
+
+class PhoneTracker:
+    def __init__(self, detector):
+        self.detector = detector
+        self.box = self.level = None
+
+    def locate(self, frame):
+        box = self.detector.locate(frame)
+        if box is None:
+            self.box = self.level = None
+            return None
+        stable = self.box is not None and np.max(abs(box - self.box)) <= 40
+        if stable:
+            box = self.box * .65 + box * .35
+        x1, y1, x2, y2 = map(round, box)
+        level = estimate_level(frame[y1:y2, x1:x2])
+        # 작은 흔들림만 줄이고, 전화기를 돌리거나 다시 놓으면 새 예측을 즉시 써요.
+        if (stable and level and self.level and abs(level.roll - self.level.roll) < 1
+                and abs(level.skew - self.level.skew) < 1.5):
+            level = Level(*(old * .6 + new * .4 for old, new in zip(self.level, level)))
+        self.box, self.level = box, level
+        return box, level or Level()
+
+
 class Camera:
     def __init__(self, mock, error):
         self.mock = mock
@@ -329,35 +361,23 @@ class Camera:
             from libcamera import controls
             from picamera2 import Picamera2
 
-            net = Detector()
+            tracker = PhoneTracker(Detector())
             camera = Picamera2()
             _configure_camera(camera, controls)
             camera.start()
-            rotate = int(os.getenv("TELE_ROTATION", "90"))
-            turn = {
-                90: cv2.ROTATE_90_CLOCKWISE,
-                270: cv2.ROTATE_90_COUNTERCLOCKWISE,
-                180: cv2.ROTATE_180,
-            }
-            angle = turn.get(rotate)
+            rotation = int(os.getenv("TELE_ROTATION", "90"))
             tracked = None
             check = None
             while not self.closed.is_set():
-                frame = camera.capture_array()
-                if angle is not None:
-                    frame = cv2.rotate(frame, angle)
+                frame = _orient(camera.capture_array(), rotation)
                 if check is None or check.done():
                     if check is not None:
-                        found = check.result()
-                        if found is None:
-                            tracked = self.view = self.mark = None
-                        elif tracked is None or np.max(abs(found - tracked)) > 40:
-                            tracked = found
-                        else:
-                            tracked = tracked * 0.65 + found * 0.35
-                    check = self._detector.submit(net.locate, frame)
+                        tracked = check.result()
+                        if tracked is None:
+                            self.view = self.mark = None
+                    check = self._detector.submit(tracker.locate, frame)
                 if tracked is not None:
-                    self.view = phone_view(frame, tracked)
+                    self.view = phone_view(frame, *tracked)
                 self.closed.wait(0.035)
         except Exception:
             self.view = None
@@ -365,6 +385,7 @@ class Camera:
                 self.error("카메라 연결과 전화기 인식 파일을 확인해 주세요.")
         finally:
             if camera:
+                self.view = self.mark = None
                 camera.close()
 
     def snapshot(self):

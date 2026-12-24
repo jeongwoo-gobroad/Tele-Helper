@@ -2,9 +2,9 @@ from hashlib import sha256
 from pathlib import Path
 
 import requests
-from tqdm import tqdm
-
+from tele.train_level import install
 from tele.vision import DIGEST, MODEL, MODEL_URL
+from tqdm import tqdm
 
 
 def download(path: Path):
@@ -30,3 +30,4 @@ def download(path: Path):
 
 if __name__ == "__main__":
     download(MODEL)
+    install()

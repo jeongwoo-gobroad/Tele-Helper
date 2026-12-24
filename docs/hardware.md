@@ -64,7 +64,7 @@ nmcli general permissions
 
 | 사진 | 영상 처리 | 쓰임 |
 |---|---|---|
-| 원본 영역 `image` | 카메라에서 검출한 영역을 원래 해상도로 잘라냅니다. | 글씨와 아이콘을 읽습니다. |
+| 원본 영역 `image` | 검출 영역의 원래 해상도를 유지하며 수평을 보정합니다. 격자는 그리지 않습니다. | 글씨와 아이콘을 읽습니다. |
 | 격자 사진 `overlay` | 미리보기의 휴대전화 영역에 격자와 칸 이름을 그립니다. | 누를 곳을 가리킬 칸이나 격자 교차점을 고릅니다. |
 
 기기는 전송 당시의 휴대전화 경계와 격자 크기를 이용해 [AI가 지정한 위치](services.md#ai-지원의-위치-표시)를 480 × 960 영상 좌표로 바꿉니다. `cell`이면 해당 칸을 반투명하게 채우고 테두리를 그립니다. `point`이면 고른 칸의 한 모서리를 중심으로 반투명 원을 그립니다. 4열 8행 격자에서 B3의 오른쪽 아래와 C4의 왼쪽 위는 같은 교차점입니다.
@@ -82,6 +82,18 @@ Camera Module 3(IMX708)가 2304×1296 10비트 센서 모드를 지원하면 전
 YOLO는 긴 변 640, 448, 224픽셀 순으로 검사하고 COCO 휴대전화 점수 0.25 이상인 중앙 세로 물체를 찾으면 멈춥니다. 좌우 경계 예측이 화면 폭의 0.8% 이하로 벗어나면 프레임 안으로 제한합니다. 더 많이 벗어나거나 위아래가 잘린 후보는 제외합니다. 검출 상자는 이전 위치와 평활화하며 실제 입력에서 찾지 못하면 공유 영상을 비웁니다. 휴대전화의 네 모서리가 모두 보이도록 거치하세요.
 
 모의 입력은 기준 휴대전화와 촬영 영역을 약 6 px/mm로 그립니다. 실제와 같은 YOLO 검출을 먼저 시도하고, 모의 입력에서만 가중치가 없거나 미검출이면 설계 경계를 사용합니다. [격자 계산과 시험](services.md#화면-비율과-밀도에-맞춘-격자)
+
+## 휴대전화 수평 보정
+
+`TELE_ROTATION`은 카메라를 장착한 방향에만 적용합니다. 예를 들어 90°에서 270°로 바꾸면 상하가 뒤집힌 영상이 180° 돌아갑니다. 운영체제의 세로 화면 설정에는 영향이 없습니다.
+
+1. 실제 카메라에서 YOLO가 휴대전화를 찾을 때마다 [수평 보정 코드](../server/tele/leveling.py)가 상자 안의 긴 선분을 분석합니다. 네 변마다 보이는지, 중심에서 얼마나 떨어졌는지, 어느 쪽으로 기울었는지를 구합니다.
+2. Pi의 12→16→2 신경망이 이 특징으로 전체 회전과 원근에 따른 위아래 가로선의 기울기 차이를 예측합니다. 연속 검출에서 작은 흔들림만 완화합니다. 휴대전화를 놓친 경우 이전 예측을 버립니다.
+3. 검출 영역 안에서 회전과 원근 보정을 한 번에 적용합니다. 미리보기, AI 입력 두 장과 가족 통화 영상은 같은 보정 결과를 사용합니다. 카메라 밖으로 잘린 화면은 복원할 수 없습니다.
+
+가중치가 없거나 테두리가 불명확한 경우, 선들의 방향이 충돌하는 경우, 예측한 회전이 ±9° 또는 기울기 차이가 ±5° 범위를 벗어난 경우에는 해당 검출 영역을 그대로 표시합니다. 전화기 자체가 검출되지 않으면 영상과 이전 표시를 지웁니다.
+
+설치 시 `python3 fetch_model.py`가 [합성 투영 데이터로 학습](../server/tele/train_level.py)하고 검증을 통과한 가중치를 `models/level-v1.xml`에 저장합니다. 실제 카메라 사진은 학습에 쓰지 않습니다. 기존 기기에서 이 모델만 다시 만들려면 `~/tele`에서 `python3 -m tele.train_level`을 실행한 뒤 `systemctl --user restart tele-helper`로 앱을 다시 시작하세요. [실기기와 합성 화면 측정](verification.md#휴대전화-수평-보정)
 
 ## 검증 및 자료 출처
 
@@ -116,6 +128,6 @@ Put the phone in the rear dock facing the camera on the back of the front displa
 
 Check all four corners with a non-sensitive test screen. Configure the OS display orientation separately from `TELE_ROTATION` (90° by default, 270° for an inverted mount). Verify text focus, screen reflections, finger occlusion, phone removal and pointer alignment on real hardware. The supplied CAD checks and mock camera cannot establish real-world detection accuracy or mechanical safety.
 
-Each online AI guidance request uses two JPEGs from one frame. The Pi sends the detected phone area at its original resolution and a gridded copy from the preview, both without the outer margins. Cover private details before sending a question or reporting progress. The detector can include surrounding objects and cannot redact notifications.
+Each live detection feeds edge features to a small network trained on synthetic projections on the Pi. It estimates roll and perspective independently of the mount setting. Unreliable estimates leave the crop unchanged. The preview, family video and both guidance JPEGs use the same corrected crop. The Pi sends it at its original resolution and as a gridded copy from the preview, both without the outer margins. Cover private details before sending a question or reporting progress. The detector can include surrounding objects and cannot redact notifications.
 
 A low-confidence answer triggers one web check with the same images. That check must return a valid HTTPS source. The Pi uses the phone bounds at the time of the request to highlight a whole cell or to center a circle on one of its four corners. It leaves the preview unmarked when the model selects `none` or the search check fails. If the phone or screen has moved, check the control before tapping.

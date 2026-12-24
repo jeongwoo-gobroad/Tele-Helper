@@ -20,7 +20,7 @@
 
 ## Verification
 
-Run from the directory containing `tele/` with the Pi packages and downloaded detector.
+Run from the directory containing `tele/` with the Pi packages. `python3 fetch_model.py` verifies the detector and trains the leveling network locally. After changing camera geometry, run `python3 -m checks.leveling --seed 8537 --repeats 3`. Report synthetic results separately from live measurements. Keep mount orientation separate from learned tilt and use one corrected crop for the preview, both guidance images and family video.
 
 ```sh
 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v

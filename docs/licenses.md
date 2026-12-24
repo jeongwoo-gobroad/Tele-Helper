@@ -55,6 +55,8 @@ QR 표시에는 [python-qrcode](https://github.com/lincolnloop/python-qrcode/blo
 
 이 저장소에는 ONNX 바이너리가 없습니다. 가중치를 기기에 넣어 전달할 때 아래 MIT 고지를 함께 제공하세요. 다른 체크포인트로 바꿀 때는 [가중치별 조건 차이](https://github.com/LibreYOLO/libreyolo/blob/release/LICENSE)를 확인하고 출처와 해시, 고지도 갱신합니다.
 
+별도의 [수평 보정 신경망](../server/tele/train_level.py)은 이 프로젝트의 GPL-3.0 코드가 NumPy로 생성한 투영 좌표와 OpenCV의 `ANN_MLP`로 기기에서 학습합니다. `models/level-v1.xml`은 설치 중 생성됩니다. 이 단계에 외부 학습 데이터나 추가 배포 가중치를 사용하지 않습니다.
+
 ## 기기 내 음성 합성
 
 [KittenTTS 2 Mini의 고정 리비전](https://huggingface.co/KittenML/kitten-tts-2-mini/blob/8e89ae2a718ee4bb893c67d67657e520e6112faf/README.md)은 모델과 음색, 발음 변환 자료에 **Apache-2.0**을 명시합니다. 설치할 때 INT8 가중치 `kitten_tts_2_mini.onnx`, 음색 파일 `voices_ko.npz`·`voices_ja.npz`·`voices_en.npz`, `vocab.json`과 `g2p/cmu_misaki_us.json`을 별도로 받아 SHA-256을 확인합니다. Git에는 가중치를 포함하지 않습니다. Tele-Helper는 자체 추론 코드를 사용하며 `kittenml` 패키지를 설치하지 않습니다.
