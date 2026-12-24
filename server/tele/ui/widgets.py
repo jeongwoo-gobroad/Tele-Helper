@@ -371,9 +371,10 @@ class Bubble(QFrame):
 
 
 class Feed(QScrollArea):
-    def __init__(self, style, open_source=None):
+    def __init__(self, style, open_source=None, open_web=None):
         super().__init__()
         self.open_source = open_source
+        self.open_web = open_web
         p = style.px
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setWidgetResizable(True)
@@ -583,6 +584,16 @@ class SourceCard(QFrame):
         self.hint = style.label("QR코드를 만들고 있어요…", 23, SUBTLE, align=CENTER)
         body.addWidget(self.hint)
         stack.addWidget(self.detail)
+        self.web = None
+        if feed.open_web:
+            from .maps import is_web_url
+
+            url = QUrl.fromEncoded(payload, QUrl.ParsingMode.StrictMode)
+            if is_web_url(url):
+                self.web = style.button("웹에서 바로보기", lambda: feed.open_web(url),
+                                        image="web", height=74, size=25, name="source-web", tone="soft")
+                self.web.setAccessibleDescription(domain)
+                stack.addWidget(self.web)
         self.reveal = QTimer(self)
         self.reveal.setSingleShot(True)
         self.reveal.timeout.connect(self._reveal)

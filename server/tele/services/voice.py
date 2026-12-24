@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import wave
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 
@@ -272,7 +273,8 @@ class Voice:
                     pass
 
     def speak(self, text: str, *, tts_engine: str = "local", ai_voice: str | None = None,
-              ai_speed: int = 100, ai_volume: int = 100) -> None:
+              ai_speed: int = 100, ai_volume: int = 100,
+              on_playback: Callable[[], None] | None = None) -> None:
         if not text.strip():
             return
         self.stop_speaking()
@@ -297,7 +299,7 @@ class Voice:
                 self._synthesizing = cancelled
         if tts_engine == "local":
             try:
-                self._speak_local(text[:1000], voice, ai_speed, ai_volume, cancelled, sink)
+                self._speak_local(text[:1000], voice, ai_speed, ai_volume, cancelled, sink, on_playback)
             finally:
                 with self._lock:
                     if self._synthesizing is cancelled:
@@ -315,9 +317,9 @@ class Voice:
                 if self._connection is connection:
                     self._connection = None
             connection.close(timeout=1)
-        self._play(pcm, ai_volume, cancelled, sink)
+        self._play(pcm, ai_volume, cancelled, sink, on_playback)
 
-    def _speak_local(self, text, voice, speed, volume, cancelled, sink):
+    def _speak_local(self, text, voice, speed, volume, cancelled, sink, on_playback=None):
         try:
             from .local_tts import PRESETS, SAMPLE_RATE
 
@@ -339,8 +341,11 @@ class Voice:
                         raise ServiceError(_AUDIO_ERROR)
                     if self.mock:
                         sample.extend(_scale_pcm(pcm, volume))
+                        if on_playback:
+                            on_playback()
                     else:
-                        previous = playback.submit(self._play, pcm, volume, cancelled, sink)
+                        previous = playback.submit(self._play, pcm, volume, cancelled, sink, on_playback)
+                    on_playback = None
                 if previous is not None:
                     previous.result()
                 elif not sample:
@@ -354,7 +359,7 @@ class Voice:
                     raise
                 raise ServiceError("기기에서 목소리를 만들 수 없어요. 화면의 글을 읽어 주세요.") from None
 
-    def _play(self, pcm, ai_volume, cancelled, sink=None):
+    def _play(self, pcm, ai_volume, cancelled, sink=None, on_playback=None):
         if cancelled.is_set():
             return
         player = None
@@ -373,7 +378,10 @@ class Voice:
                     command,
                     stdin=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 )
-            player.communicate(_scale_pcm(pcm, ai_volume), timeout=130)
+            samples = _scale_pcm(pcm, ai_volume)
+            if on_playback and samples and not cancelled.is_set():
+                on_playback()
+            player.communicate(samples, timeout=130)
             if player.returncode and not cancelled.is_set():
                 raise ServiceError(_AUDIO_ERROR)
         except (OSError, subprocess.TimeoutExpired):

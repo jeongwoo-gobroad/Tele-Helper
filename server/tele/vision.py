@@ -1,9 +1,8 @@
-"""Camera, on-device phone detection and a common coordinate system for both guides."""
+"""One fixed, oriented camera view shared by the preview and both guides."""
 
 import hashlib
 import os
 import threading
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
@@ -11,7 +10,6 @@ import cv2
 import numpy as np
 
 from .guidance import COLORS, VERTICES
-from .leveling import Level, estimate_level, level_crop
 from .services import ServiceError
 
 MODEL = Path(__file__).resolve().parents[1] / "models/yolo9_t.onnx"
@@ -86,6 +84,8 @@ def mock_camera():
 
 
 class Detector:
+    """Retained for offline comparisons of earlier camera versions."""
+
     def __init__(self, path=MODEL):
         if hashlib.sha256(path.read_bytes()).hexdigest() != DIGEST:
             raise ValueError("unexpected detector weights")
@@ -151,6 +151,7 @@ class PhoneView(NamedTuple):
 
 
 def phone_view(frame, box=None, level=None):
+    """Fit a complete frame. Only archived benchmarks pass a box or tilt."""
     if box is None:
         roi = frame
     else:
@@ -158,8 +159,9 @@ def phone_view(frame, box=None, level=None):
         roi = frame[y1:y2, x1:x2]
     if roi.size == 0:
         raise ServiceError(ALIGN)
-    # 전체 화면에는 직전에 검출한 전화기의 기울기를 적용하지 않아요.
     if box is not None and level is not None:
+        from .leveling import level_crop
+
         roi = level_crop(roi, level)
     out = np.full((HEIGHT, WIDTH, 3), (240, 235, 228), np.uint8)
     scale = min((WIDTH - 24) / roi.shape[1], (HEIGHT - 48) / roi.shape[0])
@@ -179,7 +181,7 @@ def grid_shape(frame):
     density = cv2.countNonZero(edges) / edges.size
     cols = 8 if density > 0.065 else 4 if density > 0.018 else 2
     h, w = gray.shape
-    # 여백을 뺀 전화기에서 칸의 너비에 가장 가까운 높이를 골라요.
+    # 여백을 뺀 영상에서 칸의 너비에 가장 가까운 높이를 골라요.
     target = h * cols / w
     low = max(1, int(target))
     rows = min((low, low + 1), key=lambda n: abs(h / n - w / cols))
@@ -325,11 +327,15 @@ def _frame_edge(box, width, previous=""):
 
 
 class PhoneTracker:
+    """Legacy tracker for the offline leveling checks."""
+
     def __init__(self, detector=None):
         self.detector = detector
         self.box = self.level = None
 
     def locate(self, frame):
+        from .leveling import Level, estimate_level
+
         if self.detector is None:
             self.detector = Detector()
         box = self.detector.locate(frame)
@@ -353,28 +359,14 @@ class PhoneTracker:
         return box, level or Level()
 
 
-def _region_changed(previous, current):
-    if previous is None or current is None:
-        return previous is not current
-    # 검출 상자가 흔들릴 때는 표시를 유지하고, 거의 겹치지 않을 때만 지워요.
-    a, b, c, d = previous
-    x, y, u, v = current
-    overlap = max(0, min(c, u) - max(a, x)) * max(0, min(d, v) - max(b, y))
-    union = (c - a) * (d - b) + (u - x) * (v - y) - overlap
-    return overlap < .25 * union
-
-
 class Camera:
     def __init__(self, mock, error):
         self.mock = mock
         self.error = error
         self.view = None
-        self.edge = ""
         self.mark = None
-        self._box = None
         self._lock = threading.Lock()
         self.closed = threading.Event()
-        self._detector = ThreadPoolExecutor(max_workers=1)
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
@@ -383,22 +375,19 @@ class Camera:
         view = self.view
         return view.frame if view is not None else None
 
-    def _publish(self, frame, tracked):
-        box, level = tracked if tracked is not None else (None, None)
-        view = phone_view(frame, box, level)
+    def _publish(self, frame):
+        view = phone_view(frame)
         with self._lock:
             if self.closed.is_set():
                 return
             revision = self.view.revision if self.view is not None else 0
-            if self.view is not None and _region_changed(self._box, box):
+            # 손이 지나가도 좌표는 고정하고 영상 크기가 바뀔 때만 표시를 지워요.
+            if self.view is not None and self.view.original.shape != frame.shape:
                 revision += 1
                 self.mark = None
-            self.edge = _frame_edge(box, frame.shape[1], self.edge)
-            self._box = box
             self.view = view._replace(revision=revision)
 
     def apply_mark(self, mark, revision):
-        # 답변이 도착하기 전에 전체 화면과 전화기 화면이 바뀌었을 수 있어요.
         with self._lock:
             if self.closed.is_set() or self.view is None or self.view.revision != revision:
                 return False
@@ -407,39 +396,25 @@ class Camera:
 
     def _clear(self):
         with self._lock:
-            self.edge = ""
-            self.view = self.mark = self._box = None
+            self.view = self.mark = None
 
     def _run(self):
         camera = None
         try:
             if self.mock:
-                frame, box = mock_camera()
-                detected = Detector().locate(frame) if MODEL.exists() else None
-                self._publish(frame, (box if detected is None else detected, None))
+                frame, _ = mock_camera()
+                self._publish(frame)
                 return
             from libcamera import controls
             from picamera2 import Picamera2
 
-            tracker = PhoneTracker()
             camera = Picamera2()
             _configure_camera(camera, controls)
             camera.start()
             rotation = int(os.getenv("TELE_ROTATION", "90"))
-            tracked = None
-            check = None
             while not self.closed.is_set():
                 frame = _orient(camera.capture_array(), rotation)
-                if tracker is not None and (check is None or check.done()):
-                    if check is not None:
-                        try:
-                            tracked = check.result()
-                        except (OSError, ValueError, cv2.error):
-                            tracker = tracked = None
-                            self.error("전화기 자동 인식을 사용할 수 없어 카메라 전체 화면을 보여 드려요.")
-                    if tracker is not None:
-                        check = self._detector.submit(tracker.locate, frame)
-                self._publish(frame, tracked)
+                self._publish(frame)
                 self.closed.wait(0.035)
         except Exception:
             self._clear()
@@ -459,4 +434,3 @@ class Camera:
     def close(self):
         self.closed.set()
         self._clear()
-        self._detector.shutdown(wait=False, cancel_futures=True)

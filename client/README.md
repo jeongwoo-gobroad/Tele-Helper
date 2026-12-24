@@ -1,4 +1,4 @@
-# Tele Helper web client 1.3.1
+# Tele Helper web client 1.4.0
 
 The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/). The app uses the Sites Vinext starter with a Worker API and one D1 table. React and Lucide provide the desktop interface. The public repository includes a portable manifest without the production project ID or secrets.
 
@@ -14,9 +14,9 @@ The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/)
 4. 메모를 입력하고 **메모 보내기**를 누릅니다. **전달됨**은 기기가 메모를 받았다는 뜻입니다. 부모님의 열람 여부는 별도로 확인하세요. 기기에는 가장 최근 메모가 표시됩니다.
 5. 브라우저의 **연결 종료**, 부모님 기기의 **공유 끝내기** 또는 **홈**으로 통화를 끝냅니다. 다시 연결할 때는 기기에서 새로 동의합니다. 공용 PC에서는 **로그아웃**까지 마칩니다.
 
-### 카메라 전체 화면과 휴대전화 확대 화면
+### 카메라 전체 화면
 
-1.3.0에서는 처음 연결해 휴대전화를 찾는 동안, 휴대전화가 잘 보이지 않을 때, 자동 인식 모델을 쓸 수 없을 때도 **카메라 전체 화면**에서 안내할 수 있습니다. 이때는 휴대전화 주변도 보입니다. 휴대전화를 찾으면 자동으로 확대하고 테두리가 분명하면 기울기도 보정합니다. 전체 화면과 확대 화면이 전환되거나 검출 위치가 크게 달라지면 이전 표시가 지워집니다. 새 화면에서 위치를 다시 짚어 주세요.
+1.4.0부터 통화하는 동안 카메라 전체 화면이 보입니다. 부모님이 손으로 휴대전화를 가려도 영상이 확대되거나 돌아가지 않습니다. **공유 전에 휴대전화 주변의 사적인 물건을 치워 주세요.** 위치 표시는 영상의 같은 자리에 남습니다. 휴대전화를 옮기면 다시 짚어 주세요.
 
 ### 통화 중 소리 확인하기
 
@@ -65,19 +65,18 @@ The browser creates one ordered WebRTC data channel named `guide`. Both peers us
 
 |Direction|Payload|Effect|
 |---|---|---|
-|Pi → browser|`{"type":"grid","x":0.03125,"y":0.025,"w":0.9375,"h":0.95,"columns":4,"fullFrame":false,"revision":1}`|The example bounds enclose a 450×912 phone image with 15 px horizontal and 24 px vertical margins.|
-|Pi → browser|`{"type":"grid","x":0.025,"y":0.1,"w":0.95,"h":0.8,"columns":4,"fullFrame":true,"revision":2}`|The active area is the entire camera image fitted inside the video frame. The grid excludes the padding.|
+|Pi → browser|`{"type":"grid","x":0.025,"y":0.0875,"w":0.95,"h":0.8239583333333333,"columns":4,"fullFrame":true,"revision":0}`|The demo frame fits into 456×791 px of the 480×960 video. The four-column grid has seven rows and excludes the padding. The center of the Photos icon is in C3.|
 |Pi → browser|`{"type":"grid","missing":true}`|Clear the mark and suspend pointer and box placement until valid geometry arrives. Sent when there is no camera image and as a reset before a new revision.|
 |Browser → Pi|`point` with `x,y,revision`, or `box` with `x,y,w,h,revision`|Show the point or cell for this view. The browser ignores clicks in the margins.|
-|Browser → Pi|`{"type":"clear","revision":2}`|Remove the current mark for this view.|
+|Browser → Pi|`{"type":"clear","revision":0}`|Remove the current mark for this view.|
 |Browser → Pi|`note` with a nonempty `text`|Deliver up to 140 characters to the device.|
 |Pi → browser|Literal string `note-ok`|Acknowledge a note in send order. The browser marks it delivered only if the draft revision still matches.|
 
-The Pi checks for geometry changes about twice per second. The browser waits for valid geometry before accepting marks. Until the detector finds the phone, or when detection fails, `fullFrame: true` enables guidance over the entire camera image. When detection succeeds, the phone crop replaces it. Both use the same normalized coordinates and suggested 2, 4 or 8 columns. The browser rejects out-of-frame rectangles and restricts phone crops to a physical height-to-width ratio of 1 to 3. Full camera images may also be landscape. Both peers compare the two neighboring integer row counts and choose the one that makes cells closest to square.
+The Pi checks for geometry changes about twice per second. The browser waits for valid geometry before accepting marks. Current devices send the full oriented camera frame with `fullFrame: true`. This includes portrait and landscape frames. Automatic mode uses 2, 4 or 8 columns according to scene detail. Both peers compare the two neighboring integer row counts and choose the one that makes cells closest to square. The browser rejects out-of-frame rectangles and still accepts earlier phone crops with a height-to-width ratio of 1 to 3.
 
-The Pi increments `revision` when switching between full and cropped views or when a newly detected area barely overlaps the old one. Both peers clear old marks. The browser echoes the current revision on pointer, box and clear messages. The Pi ignores marks from a previous revision. For compatibility, the browser omits this field when an earlier Pi supplies no revision. The Pi also sends a reset before updated geometry so earlier browsers discard the old mark.
+The Pi increments `revision` when the camera frame dimensions change. Both peers clear old marks at that point. An obscured phone or a change in grid density leaves the existing marks in place. The browser echoes the current revision on pointer, box and clear messages. The Pi ignores marks from a previous revision. For compatibility, the browser omits this field when an earlier Pi supplies no revision. The Pi also sends a reset before updated geometry so earlier browsers discard the old mark.
 
-See [browser geometry](app/grid.ts), [phone detection](../server/tele/vision.py) and [Pi signaling and commands](../server/tele/remote.py).
+See [browser geometry](app/grid.ts), [camera geometry](../server/tele/vision.py) and [Pi signaling and commands](../server/tele/remote.py).
 
 ## Optional owner maintenance
 
@@ -143,6 +142,6 @@ Apply each migration once. Supply disposable test secrets through local Worker b
 
 [Link tests](test/link.test.mjs) run the route against an in-memory SQLite database created from the existing migration. They cover pairing, concurrent requests, expiry, cancellation, logout, rate limits and isolation from calls. They use temporary bindings and do not contact Sites, open SSH or verify the device's owner key.
 
-For an end-to-end check, use synthetic video and audio, then repeat with fresh device consent for each route. Inspect the selected candidate pair via `RTCPeerConnection.getStats()`. In relay mode the selected browser candidate must be `relay`. Check decoded frames and non-silent test audio in each direction. Test denied microphone access followed by a retry, a change of input and blocked playback. Verify that margins reject clicks, the same grid cell appears on both screens and a switch between full and cropped views clears the mark. Check that a note is acknowledged and either side can hang up. Test separate networks when assessing direct internet reachability. A same-router session with a public candidate can still use NAT loopback. Keep raw SDP, addresses, application tokens, TURN files and private media out of logs and screenshots.
+For an end-to-end check, use synthetic video and audio, then repeat with fresh device consent for each route. Inspect the selected candidate pair via `RTCPeerConnection.getStats()`. In relay mode the selected browser candidate must be `relay`. Check decoded frames and non-silent test audio in each direction. Test denied microphone access followed by a retry, a change of input and blocked playback. Verify that margins reject clicks, the same grid cell appears on both screens and covering the phone leaves the field of view and pointer coordinates unchanged. Changing the camera resolution should clear the mark. Check that a note is acknowledged and either side can hang up. Test separate networks when assessing direct internet reachability. A same-router session with a public candidate can still use NAT loopback. Keep raw SDP, addresses, application tokens, TURN files and private media out of logs and screenshots.
 
 [Source](../README.md) · [한국어 안내](../README.ko.md) · [Notices](../docs/licenses.md)

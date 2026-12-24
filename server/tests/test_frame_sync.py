@@ -17,18 +17,44 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QAbstractButton, QApplication
 
 from tele.controller import Controller
-from tele.remote import Remote, parse_command
+from tele.remote import Remote, Screen, parse_command
 from tele.services import Services
 from tele.ui import Window
 from tele.vision import Camera, cell_mark, guidance_images
 
 
 FRAME = np.full((360, 640, 3), 180, np.uint8)
-PHONE = (np.array([240, 20, 400, 340]), None)
+PORTRAIT = np.rot90(FRAME).copy()
 POINT = {"type": "point", "x": .3, "y": .5}
 BOX = {"type": "box", "x": .4, "y": .45, "w": .2, "h": .1}
 CLEAR = {"type": "clear"}
 MISSING = {"type": "grid", "missing": True}
+
+
+class VideoFrameTests(unittest.IsolatedAsyncioTestCase):
+    async def test_call_video_uses_the_same_full_frame_as_preview_and_ai(self):
+        with patch.object(Camera, "_run"):
+            camera = Camera(False, self.fail)
+            camera.thread.join(2)
+        self.addCleanup(camera.close)
+        screen = Screen(camera)
+        self.addCleanup(screen.stop)
+        frame = np.zeros((1536, 864, 3), np.uint8)
+        frame[:64] = (255, 0, 0)
+        frame[-64:] = (0, 0, 255)
+        frame[:, :32] = (0, 255, 0)
+        frame[:, -32:] = (0, 255, 255)
+        for value in (25, 190, 25):
+            frame[240:1080, 180:720] = value
+            camera._publish(frame)
+            view = camera.snapshot()
+            video = (await screen.recv()).to_ndarray(format="bgr24")
+            np.testing.assert_array_equal(video, camera.latest)
+            x, y, w, h = view.bounds
+            np.testing.assert_array_equal(video[y:y + h, x:x + w], view.phone)
+            np.testing.assert_array_equal(view.original, frame)
+            self.assertEqual(view.revision, 0)
+            self.assertEqual(view.bounds, (12, 74, 456, 811))
 
 
 class RemoteFrameTests(unittest.TestCase):
@@ -56,30 +82,33 @@ class RemoteFrameTests(unittest.TestCase):
                 with self.subTest(kind=command["type"], invalid=invalid):
                     self.assertIsNone(parse_command(json.dumps(dict(command, revision=invalid))))
 
-    def test_grid_transition_resets_once_before_sending_new_geometry(self):
-        self.camera._publish(FRAME, None)
+    def test_grid_does_not_reset_when_the_phone_is_covered(self):
+        self.camera._publish(FRAME)
         full = self.remote.send_grid(None)
         self.assertEqual(full, dict(self.camera.view.geometry(), fullFrame=True, revision=0))
         self.remote.send_grid(full)
-        self.camera._publish(FRAME, PHONE)
-        cropped = self.remote.send_grid(full)
-        self.assertEqual(cropped, dict(self.camera.view.geometry(), fullFrame=False, revision=1))
-        self.remote.send_grid(cropped)
-        self.camera._publish(FRAME, None)
-        restored = self.remote.send_grid(cropped)
-        self.assertEqual(restored, dict(full, revision=2))
+        covered = FRAME.copy()
+        covered[:, :310] = 0
+        for frame in (covered, FRAME) * 4:
+            self.camera._publish(frame)
+            self.assertEqual(self.remote.send_grid(full), full)
+        self.assertEqual(list(map(json.loads, self.sent)), [full])
+        self.camera._publish(PORTRAIT)
+        rotated = self.remote.send_grid(full)
+        self.assertEqual(rotated, dict(self.camera.view.geometry(), fullFrame=True, revision=1))
+        self.remote.send_grid(rotated)
         self.camera._clear()
-        self.assertEqual(self.remote.send_grid(restored), MISSING)
+        self.assertEqual(self.remote.send_grid(rotated), MISSING)
         self.remote.send_grid(MISSING)
         self.assertIsNone(self.remote.guide_revision)
-        self.assertEqual(list(map(json.loads, self.sent)), [full, MISSING, cropped, MISSING, restored, MISSING])
+        self.assertEqual(list(map(json.loads, self.sent)), [full, MISSING, rotated, MISSING])
 
     def test_stale_marks_and_clear_cannot_change_current_frame(self):
-        self.camera._publish(FRAME, None)
+        self.camera._publish(FRAME)
         old = self.remote.send_grid(None)
         self.receive(dict(POINT, revision=0))
         self.assertEqual(self.camera.mark, POINT)
-        self.camera._publish(FRAME, PHONE)
+        self.camera._publish(PORTRAIT)
         self.assertIsNone(self.camera.mark)
         # 카메라가 먼저 바뀌고 새 격자를 아직 보내지 않은 구간이에요.
         for command in (POINT, dict(POINT, revision=0), dict(BOX, revision=1)):
@@ -125,7 +154,7 @@ class AssistFrameTests(unittest.TestCase):
             self.camera = self.controller.camera
             self.camera.thread.join(2)
         self.controller.timer.stop()
-        self.publish(None)
+        self.publish(FRAME)
 
     def close_window(self):
         self.window.close()
@@ -141,8 +170,8 @@ class AssistFrameTests(unittest.TestCase):
         QTest.mouseClick(button, Qt.MouseButton.LeftButton)
         self.app.processEvents()
 
-    def publish(self, tracked, frame=FRAME):
-        self.camera._publish(frame, tracked)
+    def publish(self, frame):
+        self.camera._publish(frame)
         self.controller._preview()
         self.app.processEvents()
 
@@ -167,7 +196,7 @@ class AssistFrameTests(unittest.TestCase):
                      ("잘 안돼요", "잘 안돼요"), ("모르겠어요", "모르겠어요"))
             for index, (button, expected) in enumerate(steps, 1):
                 with self.subTest(button=button):
-                    self.publish(None, np.full_like(FRAME, 30 * index))
+                    self.publish(np.full_like(FRAME, 30 * index))
                     view = self.camera.snapshot()
                     pair = guidance_images(view.phone, view.original)
                     if button == "send":
@@ -187,7 +216,7 @@ class AssistFrameTests(unittest.TestCase):
                     mark = cell_mark(reply["cell"], pair["grid"], view.bounds)
                     self.assertEqual(self.camera.mark, dict(mark, color=reply["color"], opacity=reply["opacity"]))
 
-    def test_delayed_ai_marker_is_discarded_after_the_phone_is_detected(self):
+    def test_delayed_ai_marker_is_discarded_after_a_sensor_size_change(self):
         started, resume = threading.Event(), threading.Event()
         self.addCleanup(resume.set)
         original = self.services.ask
@@ -201,9 +230,9 @@ class AssistFrameTests(unittest.TestCase):
         with patch.object(self.services, "ask", side_effect=delayed):
             self.question()
             self.assertTrue(started.wait(3))
-            self.publish(PHONE)
-            self.assertFalse(self.controller.camera_full_frame)
-            self.assertFalse(self.window.position_hint.isVisible())
+            self.publish(PORTRAIT)
+            self.assertTrue(self.controller.camera_full_frame)
+            self.assertTrue(self.window.position_hint.isVisible())
             resume.set()
             self.wait_for(lambda: not self.window.busy)
         self.assertIsNone(self.camera.mark)

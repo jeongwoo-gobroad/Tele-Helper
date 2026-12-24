@@ -63,6 +63,8 @@ class Controller(QObject):
         self.work = ThreadPoolExecutor(max_workers=4)
         self.audio = ThreadPoolExecutor(max_workers=1)
         self.sample_job = None
+        self._speech_serial = 0
+        self._pending_speech = set()
         self.queued.connect(self._result)
         self.saved.connect(self._refresh_history)
         self.timer = QTimer(self)
@@ -142,10 +144,6 @@ class Controller(QObject):
             self.audio.submit(self.services.preload_local)
 
     @property
-    def camera_edge(self):
-        return getattr(self.camera, "edge", "")
-
-    @property
     def camera_full_frame(self):
         view = self.camera.view if self.camera else None
         return bool(view and view.full_frame)
@@ -189,13 +187,19 @@ class Controller(QObject):
     def _result(self, generation, event, data):
         if generation != self.generation or not self.mode:
             return
+        if event == "speech_ready":
+            speech_id = data["_speech_id"]
+            if speech_id not in self._pending_speech:
+                return
+            self._pending_speech.remove(speech_id)
+        spoken = ""
         if self.mode == "learn":
             if event == "review":
                 if self.lesson_state != "reviewing":
                     return
                 self.lesson_state = "finished"
                 self.messages.append({"role": "assistant", "content": data["text"], "review": True})
-                self._speak(data["text"])
+                spoken = data["text"]
             elif event in ("reply", "transcript", "error"):
                 self.lesson_state = "ready"
         if event == "reply":
@@ -203,7 +207,7 @@ class Controller(QObject):
                 mark = guidance_mark(data, data.pop("grid"), data.pop("bounds"))
                 revision = data.pop("revision")
                 if not self.camera.apply_mark(mark, revision) and mark:
-                    # 전체 영상과 확대 화면의 좌표는 달라요. 지난 위치는 이력에도 남기지 않아요.
+                    # 영상 크기가 바뀌면 지난 위치는 이력에도 남기지 않아요.
                     data.update(mode="none", cell="", vertex="", color="", opacity=0)
                     data["text"] += "\n화면이 바뀌어 위치 표시는 지웠어요."
             message = {"role": "assistant", "content": data["text"]}
@@ -211,14 +215,17 @@ class Controller(QObject):
                 message["sources"] = data["sources"]
             if self.mode in ("chat", "assist"):
                 fields = (("mode", "cell", "vertex", "color", "opacity", "sources")
-                          if self.mode == "assist" else ("chart", "unit", "sources"))
+                          if self.mode == "assist" else ("chart", "unit", "sources", "map_query", "map_candidates"))
                 for key in fields:
                     if data.get(key):
                         message[key] = data[key]
             self.messages.append(message)
             spoken = ChatDocument(data["text"]).toPlainText() if self.mode == "chat" else data["text"]
-            if spoken.strip():
-                self._speak(spoken)
+        if spoken.strip():
+            speech_id = self._speak(spoken)
+            if speech_id is not None:
+                # 말풍선에만 붙이는 번호라 대화 기록과 다음 질문에 남지 않아요.
+                data = dict(data, _speech_id=speech_id)
         self.changed.emit(event, data)
         if (event == "reply" and self.mode == "assist" and not self.suggested_deep
                 and 0 < self.preferences["deep_after"] <= self.retries):
@@ -229,9 +236,26 @@ class Controller(QObject):
         generation = self.generation
         services = self.services
         options = {key: self.preferences[key] for key in ("tts_engine", "ai_voice", "ai_speed", "ai_volume")}
+        speech_id = None
+        notified = False
+
+        def ready():
+            nonlocal notified
+            if not notified:
+                notified = True
+                self.queued.emit(generation, "speech_ready", {"_speech_id": speech_id})
 
         def play():
             if self.generation != generation:
+                return
+            if speech_id is not None:
+                if speech_id not in self._pending_speech:
+                    return
+                try:
+                    services.speak(text, **options, on_playback=ready)
+                finally:
+                    # 재생 전에 합성이 실패하거나 중단돼도 준비 표시를 내려요.
+                    ready()
                 return
             services.speak(text, **options)
             if sample:
@@ -249,7 +273,16 @@ class Controller(QObject):
             self.changed.emit("status", {"text": "AI 목소리를 준비하고 있어요.", "busy": True})
             self.sample_job = self._run("status", play, self.audio)
         elif self.preferences["volume"] and options["ai_volume"]:
+            if not services.mock or (options["tts_engine"] == "local" and services.local_synthesis_enabled):
+                self._speech_serial += 1
+                speech_id = self._speech_serial
+                self._pending_speech.add(speech_id)
             self._run("spoken", play, self.audio)
+            return speech_id
+
+    def _cancel_pending_speech(self):
+        for speech_id in tuple(self._pending_speech):
+            self.queued.emit(self.generation, "speech_ready", {"_speech_id": speech_id})
 
     def _refresh_history(self):
         if self.mode == "history":
@@ -321,6 +354,7 @@ class Controller(QObject):
 
     def _leave(self):
         self.generation += 1
+        self._pending_speech.clear()
         self.sample_job = None
         # 저장에 실패해도 이전 대화가 새 요청에 섞이지 않게 먼저 분리해요.
         mode, messages = self.mode, self.messages
@@ -363,6 +397,7 @@ class Controller(QObject):
         self.retries = self.retries + 1 if repeated else 0
         if not repeated:
             self.suggested_deep = False
+        self._cancel_pending_speech()
         self.services.stop_speaking()
         message = {"role": "user", "content": text}
         if mode == "learn" and not self.messages:
@@ -416,6 +451,7 @@ class Controller(QObject):
         if not any(item["role"] == "user" and reply["role"] == "assistant"
                    for item, reply in zip(self.messages[1:], self.messages[2:])):
             raise ServiceError("먼저 한 번 말씀하시고 답변을 들어 보세요.")
+        self._cancel_pending_speech()
         self.services.stop_speaking()
         generation = self.generation
         history = self.messages.copy()
@@ -475,6 +511,7 @@ class Controller(QObject):
             elif name == "record":
                 if self.mode == "learn" and (not self.lesson or self.lesson_state != "ready"):
                     return
+                self._cancel_pending_speech()
                 self.services.start_recording()
                 if self.mode == "learn":
                     self.lesson_state = "recording"

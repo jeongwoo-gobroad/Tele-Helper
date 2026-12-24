@@ -8,7 +8,7 @@ from collections.abc import Callable
 from urllib.parse import parse_qsl, urlsplit
 
 from ..guidance import marker_schema, valid_marker
-from . import lesson
+from . import lesson, places
 from .common import ServiceError, openai, stream_response
 from .current_info import chat_context
 
@@ -307,12 +307,13 @@ def _response(env, instructions, messages, schema, *, search=None, shopping=Fals
     # 기기가 만든 첫 인사만 추론을 생략해요. 사용자가 말한 내용과 리뷰는 문맥을 살펴요.
     if lesson_opening and not deep and not search and model == "gpt-6-luna":
         effort = "none"
+    place = "map_candidates" in schema["properties"]
     payload = {
         "model": model,
         "store": False,
         "instructions": instructions,
         "input": messages,
-        "max_output_tokens": 8192 if deep else 2400,
+        "max_output_tokens": 8192 if deep else (4096 if place else 2400),
         "reasoning": {"effort": effort},
         "text": {"format": {
             "type": "json_schema", "name": "tele_answer", "strict": True, "schema": schema,
@@ -329,7 +330,7 @@ def _response(env, instructions, messages, schema, *, search=None, shopping=Fals
         payload.update(
             tools=[tool],
             tool_choice=search,
-            max_tool_calls=2 if strict_search else 3,
+            max_tool_calls=4 if place else (2 if strict_search else 3),
             include=["web_search_call.action.sources"],
         )
     preview = (_Preview(on_text, search == "required", bool(search) or scored, strict_search, scored)
@@ -357,6 +358,13 @@ def _response(env, instructions, messages, schema, *, search=None, shopping=Fals
             if key == "confidence":
                 if type(answer.get(key)) not in (float, int) or not 0 <= answer[key] <= 1:
                     raise ServiceError(_BAD_RESPONSE)
+            elif key == "map_candidates":
+                items = answer.get(key)
+                if not isinstance(items, list) or len(items) > 5 or any(
+                    not isinstance(entry, dict) or set(entry) != {"name", "source"}
+                    or not all(isinstance(value, str) for value in entry.values()) for entry in items
+                ):
+                    raise ServiceError(_BAD_RESPONSE)
             elif field["type"] == "integer":
                 if type(answer.get(key)) is not int or answer[key] not in field["enum"]:
                     raise ServiceError(_BAD_RESPONSE)
@@ -374,7 +382,14 @@ def _response(env, instructions, messages, schema, *, search=None, shopping=Fals
             consulted = _sources(completed)
             urls = {item["url"] for item in consulted}
             refs = [ref for ref in refs if ref["url"] in urls] or consulted
-            refs = refs[:3]
+            if place:
+                names, evidence = places.verified_places(
+                    answer["map_candidates"], _spoken_text(answer["text"]), refs + consulted
+                )
+                answer["map_candidates"] = names
+                refs = evidence or refs[:3]
+            else:
+                refs = refs[:3]
         if search and (searches or (preview and preview.require_source)) and not refs:
             raise ServiceError(_NO_PRODUCTS if shopping else "검색한 자료의 출처를 확인하지 못했어요.")
         if preview:
@@ -440,10 +455,11 @@ def ask(env, mode: str, messages: list[dict], *, image: bytes | None = None, ove
         cells = [f"{chr(65 + col)}{row}" for col in range(columns) for row in range(1, rows + 1)]
         if offline:
             answer.update(mode="cell", vertex="", color="blue", opacity=45)
-            if env.get("TELE_MOCK_CAMERA", "1") == "1" and grid == (4, 8):
+            if env.get("TELE_MOCK_CAMERA", "1") == "1" and grid == ((4, 7) if full_frame else (4, 8)):
                 if history[-1]["content"] == "지시한 걸 했어요":
                     return dict(answer, mode="none", text="잘하셨어요. 실제 휴대전화라면 사진 목록이 보일 거예요.")
-                return dict(answer, text="연습 화면이에요. 맨 위 줄 오른쪽의 분홍색 사진 그림을 눌러 보세요.", cell="D3")
+                return dict(answer, text="연습 화면이에요. 맨 위 줄 오른쪽의 분홍색 사진 그림을 눌러 보세요.",
+                            cell="C3" if full_frame else "D3")
             return dict(answer, text="연습 화면이에요. 표시한 칸에 손을 대 보세요.",
                         cell=f"B{min(rows, 3)}")
         search = "required"
@@ -456,8 +472,9 @@ def ask(env, mode: str, messages: list[dict], *, image: bytes | None = None, ove
                 {"type": "input_image", "image_url": "data:image/jpeg;base64," + data, "detail": "high"}
             )
         prompt = f"""
-마크다운은 쓰지 마세요. 첫 번째 사진은 휴대전화 또는 카메라 전체 화면이고 두 번째 사진은 같은 순간, 같은 영역의 격자
-사진입니다. 글자와 아이콘은 반드시 첫 번째 사진에서 읽고 위치만 두 번째 사진과
+마크다운은 쓰지 마세요. 첫 번째 사진은 카메라 전체 화면이고 두 번째 사진은 같은 순간, 같은 영역의 격자
+사진입니다. 손으로 화면을 가렸다면 보이지 않는 부분을 짐작하지 마세요.
+글자와 아이콘은 반드시 첫 번째 사진에서 읽고 위치만 두 번째 사진과
 대조하세요. 한 화면에 같은 글자나 모양이 여러 개라면 주변 항목과도 대조하세요.
 카메라 주변은 무시하고 휴대전화 안에서만 가리키세요. 전화기가 보이지 않거나 목표를
 구분하기 어려우면 표시하지 말고 화면을 잘 보이게 놓는 방법을 한 가지 알려 주세요.
@@ -517,7 +534,16 @@ cell은 빈 문자열입니다. 모른다고 하시면 한층 쉽게 설명하�
         prompt = _GUIDANCE_WEB + prompt
     elif mode == "chat":
         shopping = _shopping_query(history)
-        live, context = chat_context(env, history)
+        previous = places.previous_names(messages)
+        place = not shopping and places.wants_map(history, previous)
+        if place:
+            history = places.public_context(history)
+            if not history:
+                return dict(answer, text="어느 지역의 어떤 장소를 찾으세요? 집 주소 대신 역이나 가게 이름을 말씀해 주세요.")
+            if previous and len(history) > 1 and history[-2]["role"] == "assistant":
+                order = ", ".join(f"{i}번 {name}" for i, name in enumerate(previous, 1))
+                history[-2]["content"] += f"\n화면에 표시한 지도 순서: {order}"
+        live, context = chat_context(env, history, place=place)
         live = live and not shopping
         search = "required" if web_required or shopping or live else "auto"
         if offline:
@@ -543,8 +569,15 @@ cell은 빈 문자열입니다. 모른다고 하시면 한층 쉽게 설명하�
             prompt += "사용자가 웹 참고를 선택했습니다. 이번에는 반드시 웹에서 검색하고 찾은 자료를 근거로 답하세요."
         if shopping:
             prompt += _SHOPPING
-        schema = _schema(text=_STRING, unit=_STRING,
-                         chart={"type": "array", "items": _schema(label=_STRING, value={"type": "number"})})
+        if place:
+            prompt += places.INSTRUCTIONS
+        fields = {"text": _STRING, "unit": _STRING,
+                  "chart": {"type": "array", "items": _schema(label=_STRING, value={"type": "number"})}}
+        if place:
+            fields["map_candidates"] = {
+                "type": "array", "maxItems": 5, "items": _schema(name=_STRING, source=_STRING),
+            }
+        schema = _schema(**fields)
     elif mode == "learn":
         lesson.validate(language, level, situation, practice)
         web = web_required is True
@@ -597,6 +630,10 @@ cell은 빈 문자열입니다. 모른다고 하시면 한층 쉽게 설명하�
         answer["sources"] = refs
     elif mode == "chat":
         answer["sources"] = refs
+        if place:
+            answer["map_candidates"] = result["map_candidates"]
+            if len(answer["map_candidates"]) == 1:
+                answer["map_query"] = answer["map_candidates"][0]
         answer["chart"] = _chart(result.get("chart"))
         if shopping and not _price_chart_supported(answer["chart"], result["unit"], refs):
             answer["chart"] = []

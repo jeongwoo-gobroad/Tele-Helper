@@ -186,7 +186,7 @@ class DeviceTests(unittest.TestCase):
         self.wait(lambda: any(k == "transcript" for k, _ in self.events))
         c.action("send", self.events[-1][1])
         self.wait(lambda: c.camera.mark is not None and self.api.last_spoken)
-        box = cell_mark("D3", (4, 8), c.camera.view.bounds)
+        box = cell_mark("C3", (4, 7), c.camera.view.bounds)
         self.assertEqual(c.camera.mark, dict(box, color="blue", opacity=45))
         c.action("leave")
         self.wait(lambda: "연습" in c.db.history()[0]["title"])

@@ -16,18 +16,18 @@ _EXPLAIN = re.compile(r"영어로|일본어로|번역|무슨뜻|뜻이뭐|비유
 _FOLLOW = re.compile(r"(?:그럼|그러면|그런데|그리고)?(?:내일|모레|주말|오후|오전|저녁|밤|거기|[가-힣]{2,8})(?:은|는|도)(?:요|어때|어때요)?")
 
 
-def chat_context(env, history):
+def chat_context(env, history, *, place=False):
     turns = [re.sub(r"[\s?.!,~]+", "", m["content"]) for m in history if m["role"] == "user"]
     query = turns[-1]
     now = datetime.now(KST).strftime("%Y-%m-%d %H시")
     prompt = f"한국 시각은 {now}입니다. "
-    if _EXPLAIN.search(query):
+    if not place and _EXPLAIN.search(query):
         return False, prompt
     # '그럼 내일은?'도 직전 날씨 질문에 이어 검색해요.
     weather = bool(_WEATHER.search(query) or (
         _FOLLOW.fullmatch(query) and any(_WEATHER.search(s) for s in turns[-3:-1])
     ))
-    local = weather or bool(_LOCAL.search(query))
+    local = place or weather or bool(_LOCAL.search(query))
     live = local or bool(_LIVE.search(query) or (
         _RECENT.search(query) and re.search(r"가격|기온|온도|운행|경기|소식|상황|일정|발표|결과", query)
     ))

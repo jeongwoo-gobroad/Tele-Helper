@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QApplication
 
@@ -22,6 +23,7 @@ def main():
     load_dotenv(root / ".env", interpolate=False)
     # 화면 언어와 날짜는 유지하고 라이브러리가 로케일을 다시 읽는 경우도 대비해요.
     os.environ["LC_MESSAGES"] = "C"
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv)
     prepare_audio_locale()
     app.setFont(QFont("Noto Sans CJK KR"))

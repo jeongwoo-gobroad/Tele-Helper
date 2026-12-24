@@ -40,6 +40,7 @@ class Demo(QObject):
     changed = pyqtSignal(str, dict)
     frame = pyqtSignal(object)
     mock = True
+    camera_full_frame = True
     helper_name = "가족"
     preferences = {**DEFAULTS, "ai_voice": "seoyeon", "ai_volume": 80, "ai_speed": 90}
 
@@ -86,8 +87,8 @@ def render(folder, clock):
         if home:
             tap("home")
 
-    view = phone_view(*mock_camera())
-    image = annotated(view.frame, cell_mark("D3", grid_shape(view.phone), view.bounds))
+    view = phone_view(mock_camera()[0])
+    image = annotated(view.frame, cell_mark("C3", grid_shape(view.phone), view.bounds))
     frame = QImage(image.data, 480, 960, image.strides[0], QImage.Format.Format_BGR888).copy()
     save("home")
     tap("remote", "confirm")

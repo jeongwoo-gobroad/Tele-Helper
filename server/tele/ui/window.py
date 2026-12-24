@@ -4,10 +4,11 @@ from datetime import datetime, timedelta, timezone
 from functools import partial
 
 from PyQt6.QtCore import QSize, Qt, QTimer
-from PyQt6.QtGui import QImage, QPixmap
-from PyQt6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QSizePolicy, QWidget
+from PyQt6.QtGui import QFontMetrics, QImage, QPixmap
+from PyQt6.QtWidgets import QAbstractButton, QApplication, QFrame, QGridLayout, QLabel, QSizePolicy, QWidget
 
 from ..helper import with_particle
+from ..services.places import confirmed_query
 from ..solar import DAEGU, coordinates, daylight
 from ..store import DEFAULTS, LIMITS, LOCAL_VOICES, VOICES
 from .icons import flag
@@ -76,6 +77,11 @@ class Window(QWidget):
         self.wait_timer = QTimer(self)
         self.wait_timer.setInterval(350)
         self.wait_timer.timeout.connect(self._animate_wait)
+        self.speech_labels = {}
+        self.speech_timer = QTimer(self)
+        self.speech_timer.setInterval(380)
+        self.speech_timer.timeout.connect(self._animate_speech)
+        self.browser_panel = None
         self.mode = "home"
         self.active = False
         self.page = None
@@ -147,6 +153,7 @@ class Window(QWidget):
             panel.deleteLater()
 
     def _shell(self, title="", subtitle=""):
+        self._close_browser()
         self._close_volume()
         if self.page:
             self.layout_box.removeWidget(self.page)
@@ -217,6 +224,9 @@ class Window(QWidget):
         self.body.addLayout(grid, 1)
 
     def _leave(self):
+        self._close_browser()
+        self.speech_timer.stop()
+        self.speech_labels.clear()
         self.mic_timeout.stop()
         self.wait_timer.stop()
         self.pending = None
@@ -245,7 +255,9 @@ class Window(QWidget):
         self.furigana = False
 
     def _back(self):
-        if self.volume_panel:
+        if self.browser_panel:
+            self._close_browser()
+        elif self.volume_panel:
             self._close_volume()
         elif self.source_card:
             self._close_source()
@@ -279,8 +291,8 @@ class Window(QWidget):
         if mode == "remote":
             self._confirm(
                 f"{with_particle(self.helper_name, '과/와')} 연결할까요?",
-                f"카메라 화면과 목소리가 {self.helper_name}에게 전달돼요. 휴대전화를 찾지 못하면 "
-                "주변까지 보여요. 대화는 AI가 요약해 이력에 남겨요.\n\n비밀번호나 인증번호는 가려 주세요. "
+                f"카메라 전체 화면과 목소리가 {self.helper_name}에게 전달돼요. "
+                "대화는 AI가 요약해 이력에 남겨요.\n\n휴대전화와 주변의 개인 정보, 비밀번호나 인증번호는 가려 주세요. "
                 "아래 홈을 누르면 공유가 끝나요.",
                 "동의하고 연결하기", self._connect,
             )
@@ -473,16 +485,16 @@ class Window(QWidget):
         elif self.mode == "learn":
             topic = self.lesson["situation"] or "프리토킹"
             self._language_row(self.lesson["language"], topic, self.lesson["level"])
-        self.feed = Feed(t, self._open_source if self.mode == "assist" else None)
+        self.feed = Feed(t, self._open_source if self.mode == "assist" else None, self._web_action())
         self.feed.setMinimumHeight(self.p(170))
         self.body.addWidget(self.feed, 3)
         if self.mode == "assist":
-            self._bubble("안내", "질문하거나 진행 버튼을 누르면 보이는 화면을 AI에게 보내요. "
-                         "휴대전화 주변도 함께 보일 수 있어요. 표시가 다르면 ‘잘 안돼요’를 눌러 주세요." if self.assist_search else
+            self._bubble("안내", "질문하거나 진행 버튼을 누르면 카메라 전체 화면을 AI에게 보내요. "
+                         "휴대전화 주변도 보여요. 표시가 다르면 ‘잘 안돼요’를 눌러 주세요." if self.assist_search else
                          "연습용 답변이 나와요. 화면에 표시된 칸을 찾아보세요.")
         elif self.mode == "chat":
-            self._bubble("안내", "‘웹 참고’를 누르면 인터넷에서 찾아봐요. "
-                         "오늘 날씨처럼 최신 정보가 필요할 때는 알아서 검색해요.")
+            self._bubble("안내", "‘웹 참고’를 누르면 인터넷에서 찾아봐요. 오늘 날씨는 알아서 검색해요. "
+                         "장소를 물어보시면 지도로 보여 드려요.")
         self._status()
         if self.mode == "assist":
             self._suggestion()
@@ -511,7 +523,7 @@ class Window(QWidget):
 
     def _show_review(self, data):
         self.step = "reviewed"
-        self._reply({"text": data["text"], "review": True})
+        self._reply({**data, "review": True})
         for button in (self.record, self.web_reference, self.deep, self.review_button):
             button.hide()
         self.body.addWidget(self.theme.button("난이도 다시 고르기", self._back,
@@ -536,6 +548,71 @@ class Window(QWidget):
         layout.addWidget(card.detail)
         layout.addStretch()
         layout.addWidget(t.button("QR코드 접기", self._close_source, tone="primary", name="close-source"))
+
+    def _open_map(self, query, speech_id=None):
+        if self.mode not in ("chat", "history"):
+            return
+        from .maps import MapPanel
+
+        self._browse(MapPanel, query, speech_id)
+
+    def _web_action(self):
+        if not getattr(self.backend, "offline", False):
+            return self._open_web
+
+    def _open_web(self, url):
+        from .maps import BrowserPanel
+
+        self._browse(BrowserPanel, url)
+
+    def _browse(self, panel, target, speech_id=None):
+        if (self.browser_panel or self.source_card or self.recording or self.busy
+                or getattr(self.backend, "offline", False)):
+            return
+        self._close_volume()
+        self.feed.jump.stop()
+        self.browser_panel = panel(self.theme, target, self._close_browser)
+        self.page.layout().insertWidget(0, self.browser_panel, 1)
+        self.content.hide()
+        if speech_id in self.speech_labels:
+            self.browser_panel.speech_id = speech_id
+            self.browser_panel.show_speech(self.speech_labels[speech_id].text())
+
+    def _close_browser(self):
+        if self.browser_panel:
+            panel, self.browser_panel = self.browser_panel, None
+            panel.stop()
+            panel.hide()
+            self.page.layout().removeWidget(panel)
+            panel.deleteLater()
+            self.content.show()
+
+    def _show_speech(self, bubble, speech_id):
+        label = self.theme.label("음성으로 합성 중.", 20, TEAL, True)
+        label.setObjectName("speech-hint")
+        bubble.layout().insertWidget(0, label)
+        self.speech_labels[speech_id] = label
+        if not self.speech_timer.isActive():
+            self.speech_phase = 0
+            self.speech_timer.start()
+
+    def _animate_speech(self):
+        self.speech_phase = (self.speech_phase + 1) % 4
+        text = "음성으로 합성 중" + "." * (1, 2, 3, 2)[self.speech_phase]
+        for speech_id, label in self.speech_labels.items():
+            label.setText(text)
+            if self.browser_panel and self.browser_panel.speech_id == speech_id:
+                self.browser_panel.show_speech(text)
+
+    def _speech_ready(self, speech_id):
+        label = self.speech_labels.pop(speech_id, None)
+        if label:
+            label.hide()
+            label.deleteLater()
+        if self.browser_panel and self.browser_panel.speech_id == speech_id:
+            self.browser_panel.show_speech("")
+        if not self.speech_labels:
+            self.speech_timer.stop()
 
     def _close_source(self):
         card = self.source_card
@@ -602,7 +679,12 @@ class Window(QWidget):
         bubble = self.pending or self._bubble("AI", "", markdown=self.mode == "chat")
         self.pending = None
         self.feed.follow(bubble)
-        self._decorate_reply(bubble, data)
+        queries = self._decorate_reply(bubble, data)
+        speech_id = data.get("_speech_id")
+        if speech_id:
+            self._show_speech(bubble, speech_id)
+        if len(queries) == 1 and data.get("map_query") == queries[0]:
+            self._open_map(queries[0], speech_id)
 
     def _decorate_reply(self, bubble, data):
         tags = ["한국어 리뷰" if data.get("review") else "AI"]
@@ -616,7 +698,29 @@ class Window(QWidget):
         bubble.message.setText(data.get("text") or data.get("content", ""))
         if data.get("chart"):
             add_chart(self.theme, bubble.layout(), data["chart"], data.get("unit", ""))
+        queries = []
+        chat = self.mode == "chat" or (self.mode == "history" and self.current_record.get("mode") == "chat")
+        if chat and data.get("sources") and not getattr(self.backend, "offline", False):
+            options = data.get("map_candidates") or [data.get("map_query")]
+            for option in options[:5] if isinstance(options, list) else []:
+                query = confirmed_query(option, data.get("text") or data.get("content", ""))
+                if query and query not in queries:
+                    queries.append(query)
+        if queries:
+            t, p = self.theme, self.p
+            if len(queries) > 1:
+                bubble.layout().addWidget(t.label("지도에서 볼 곳을 눌러 주세요.", 23, TEAL, True))
+            for n, place in enumerate(queries, 1):
+                text = f"{n}. {place}" if len(queries) > 1 else "지도 다시 보기"
+                caption = QFontMetrics(t.font(26, True)).elidedText(
+                    text, Qt.TextElideMode.ElideMiddle, p(445))
+                button = t.button(caption, partial(self._open_map, place, data.get("_speech_id")),
+                                  image="map", height=72, tone="soft", width=550,
+                                  size=26, name=f"map-place-{n}")
+                button.setAccessibleName(f"{place} 지도 보기")
+                bubble.layout().addWidget(button)
         add_sources(self.theme, self.feed, data.get("sources", []))
+        return queries
 
     def _voice(self):
         with_web = self.mode in ("chat", "learn")
@@ -698,9 +802,15 @@ class Window(QWidget):
             self.review_button.setVisible(not pending)
             self.review_button.setEnabled(self.review_ready and not (self.busy or self.recording))
         self.record.setEnabled(not suggesting and (not self.busy or self.recording))
-        if self.mode == "assist":
+        if self.mode in ("chat", "learn", "assist"):
             for card in self.feed.findChildren(SourceCard):
-                card.toggle.setEnabled(not (self.recording or self.busy))
+                if self.mode == "assist":
+                    card.toggle.setEnabled(not (self.recording or self.busy))
+                if card.web:
+                    card.web.setEnabled(not (self.recording or self.busy))
+            for button in self.feed.findChildren(QAbstractButton):
+                if button.objectName().startswith("map-place-"):
+                    button.setEnabled(not (self.recording or self.busy))
         if self.web_reference:
             self.web_reference.setEnabled(not self.busy)
         if self.deep:
@@ -722,11 +832,7 @@ class Window(QWidget):
         if not self.active or not self.preview:
             return
         self.phone_visible = isinstance(image, QImage) and not image.isNull()
-        edge = getattr(self.backend, "camera_edge", "") if self.phone_visible else ""
-        hint = {"right": "휴대전화를 왼쪽으로 조금 옮겨 주세요.",
-                "left": "휴대전화를 오른쪽으로 조금 옮겨 주세요."}.get(edge, "")
-        if self.phone_visible and getattr(self.backend, "camera_full_frame", False):
-            hint = "카메라 전체 화면이에요. 주변도 함께 보여요."
+        hint = "카메라 전체 화면이에요. 주변도 함께 보여요." if self.phone_visible else ""
         if hint != self.position_hint.text():
             self.position_hint.setText(hint)
             self.position_hint.setVisible(bool(hint))
@@ -1097,7 +1203,7 @@ class Window(QWidget):
         self.current_record = record
         self.status = None
         self._shell("지원 이력 보기", record.get("date", ""))
-        self.feed = Feed(self.theme)
+        self.feed = Feed(self.theme, open_web=self._web_action())
         self.body.addWidget(self.feed, 1)
         messages = record.get("messages", [])
         # 예전 학습 이력은 언어 정보가 없어서 일본어 한자가 있을 때만 읽는 법을 붙여요.
@@ -1126,6 +1232,9 @@ class Window(QWidget):
             self.status.setVisible(bool(text))
 
     def _event(self, kind, data):
+        if kind == "speech_ready":
+            self._speech_ready(data.get("_speech_id"))
+            return
         if kind == "usb":
             self._update_audio_badge()
             if self.mode == "settings" and not self.step and self.status:
@@ -1199,7 +1308,7 @@ class Window(QWidget):
             self.records = data["items"]
             if self.step == "list":
                 self._history()
-            elif self.step == "detail" and "id" in self.current_record:
+            elif self.step == "detail" and not self.browser_panel and "id" in self.current_record:
                 for item in self.records:
                     if item.get("id") == self.current_record["id"] and item != self.current_record:
                         self._detail(item)

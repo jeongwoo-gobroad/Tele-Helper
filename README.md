@@ -1,4 +1,4 @@
-# Tele Helper 1.3.1
+# Tele Helper 1.4.0
 
 [한국어](README.ko.md) · [Project page](https://jeongwoo-gobroad.github.io/Tele-Helper/) · [Helper sign-in](https://tele-helper.xoild.chatgpt.site/) · [3D assembly](https://tele-advisor.xoild.chatgpt.site/)
 
@@ -6,13 +6,19 @@ Tele Helper lets an older adult ask a family member or AI for help with a smartp
 
 <img alt="Tele-Advisor Astra desktop enclosure, CAD rendering" src="docs/assets/astra.png" width="650">
 
+## Camera and maps in 1.4.0
+
+The view stays at the same scale and angle when a hand covers the phone. The Pi, the [web helper](client/README.md) and the two images sent to AI all use the full camera view. **Cover private details on the phone and clear the area around it before sharing or asking for help.**
+
+In AI chat, ask “Where is the museum we talked about?” The app searches the web and opens a single match in KakaoMap. If several places fit, tap one of up to five names or say “the second one.” Check the branch and district on the map. The Pi uses a separate [Qt WebEngine browser](docs/services.md#지도와-웹-출처-열기) without a desktop browser sign-in or a Kakao API key.
+
 ## Call audio in 1.3.1
 
 Use the [web helper](client/README.md) to select your microphone and, in supported browsers, your speaker. The browser remembers explicit choices. Check **송신** as you speak and **수신** as the other person replies. **부모님 기기에 소리 도착** means the Pi wrote non-silent audio to its output stream. Ask the listener to confirm they can hear it. Select **소리 다시 연결** to reconnect audio without losing the video or notes. If the Pi headset is unplugged, reconnect it and start a new call.
 
 ## What’s new in 1.3.0
 
-- **Camera view.** Family calls and AI guidance can use the whole camera image while the phone is being located, when it slips out of view or when detection is unavailable. Once found, the phone fills the preview with automatic leveling when its edges are clear. Switching views clears old marks. **Keep private items out of the entire camera view.**
+- In 1.3.0, the Pi enlarged and leveled a detected phone. Version 1.4.0 keeps the [full camera view](docs/hardware.md#camera-setup) throughout the session.
 - **Two-way voice.** The [helper](client/README.md) can select a microphone or retry access during a call. The Pi waits for its [USB headset](docs/hardware.md#usb-이어폰과-마이크) to start and keeps the same input and output for that call.
 - **Current information.** AI chat automatically searches for weather, exchange rates and market prices even with **웹 참고** unchecked. Set an optional city or district on the Pi with `TELE_DEFAULT_REGION`.
 
@@ -45,7 +51,7 @@ At startup the app looks for the last protected network you connected to in Sett
 
 1. Connect the headset, check the entire camera view for private items, then open the family support tile and approve sharing on the touchscreen.
 2. The helper signs in from a PC or Mac and connects. Allow microphone access for two-way voice. If audio is blocked, check browser permissions. Use the microphone button to retry input or **소리 켜기** to resume playback. If the Pi loses a USB endpoint, reconnect the headset and start a new call. The published helper is for the configured family account. A new household needs its own site and credentials.
-3. Point or highlight a cell. The grid covers the current camera image or the detected phone, excluding margins. Image detail determines whether to use 2, 4 or 8 columns. The row count keeps each cell close to square. The helper can override the column count. If the view changes and the mark disappears, point again. Send a short note to the bottom of the parent’s display. End sharing before entering private information.
+3. Point or highlight a cell. The grid covers the entire camera image, excluding the outer margins. Image detail determines whether to use 2, 4 or 8 columns. The row count keeps each cell close to square. The helper can override the column count. If someone moves the phone, mark the new position. Send a short note to the bottom of the parent’s display. End sharing before entering private information.
 4. Home or End sharing stops the call. A new call requires another tap on the device.
 
 The Korean touch UI also supports appointment requests via Gmail, step-by-step AI guidance, web-assisted questions with sources and charts, English and Japanese free conversation and eight study situations at three levels, local history, font and audio settings and confirmed shutdown. AI replies start with animated dots and appear progressively in one bubble. Speech uses the completed answer. Lessons show a flag, language and either the situation or 프리토킹 (free conversation). Choose light, dark or automatic colors based on locally calculated sunrise and sunset. Idle dimming defaults to five minutes. Select 1–120 minutes or zero to disable it. The first tap restores brightness. Appointment times are in Korea Standard Time. Sending a request does not confirm an appointment.
@@ -54,9 +60,9 @@ The Korean touch UI also supports appointment requests via Gmail, step-by-step A
 
 ## Web references and voice
 
-Text appears as it arrives. The device starts synthesizing speech only after the answer is final.
+Text appears as it arrives. Once the answer is final, **음성으로 합성 중…** appears in its bubble and on the associated map while the Pi prepares speech. The indicator clears when playback starts, fails or is cancelled.
 
-**AI한테 지원받기** uses the latest phone image to answer a question or check progress. GPT-6 Luna first replies without web tools and estimates its confidence. Below 0.97, the app withholds the draft and checks the same two images once more with a required web search. Only a completed search with a usable HTTPS source can replace that draft. [The screen tests](docs/benchmarks/README.md) show that a confident answer can still point to the wrong place. Compare the label with the instruction before tapping.
+**AI한테 지원받기** uses the latest full camera frame to answer a question or check progress. GPT-6 Luna first replies without web tools and estimates its confidence. Below 0.97, the app withholds the draft and checks the same two images once more with a required web search. Only a completed search with a usable HTTPS source can replace that draft. [The screen tests](docs/benchmarks/README.md) show that a confident answer can still point to the wrong place. Compare the label with the instruction before tapping.
 
 AI guidance can shade a grid cell with a border or draw a translucent circle centered on a grid intersection. The AI selects a color and opacity for the mark. Check the label or icon under the mark before tapping the actual phone. When no tap is needed, the AI can answer without a mark. During a family call, the helper controls the pointer and grid manually. [How AI marks work](docs/services.md#ai-지원의-위치-표시)
 
@@ -70,7 +76,7 @@ Chat replies show Markdown headings, emphasis, lists, quotes and code as they ar
 
 For English or Japanese, **학습** offers eight situations with a Korean meaning below each phrase. In **실제 회화**, pick a language and difficulty, then talk about anything. The AI follows your lead in that language. The Pi shows hiragana above Japanese kanji using the local MeCab and IPADIC packages installed by `deploy/dependencies.sh`. Stored text and speech use the original wording. Both modes search only when you check **웹 참고**. After at least one exchange, tap **회화 끝내고 한국어 리뷰 보기** to finish the conversation, hear feedback in Korean and try a new phrase with its translation. The [review](docs/services.md#외국어-학습과-실제-회화) uses the transcript, so it cannot assess pronunciation.
 
-When a search provides sources, check the site name under the answer, then tap **QR코드 표시하기** to scan the code with a phone. During guidance, **QR코드 접기** or Back returns to the same step. Local history retains sources, the location indicated during guidance, charts for chat and completed conversation reviews.
+Check each source’s domain. The upper button, **QR코드 표시하기**, shows a code to scan with your phone. The lower button, **웹에서 바로보기**, opens a public HTTPS page on the Pi. If a page won’t open in the app, try the QR code. During guidance, **QR코드 접기** or Back returns to the same step. Local history retains sources, marks, charts, place choices and completed conversation reviews.
 
 In **설정 → AI 목소리 설정**, switching to **기기에서 읽기** (on device) loads the model and voices in the background. Choose a row and preview Korean, Japanese or US English. **OpenAI로 읽기** offers six voices and sends the text to OpenAI for potentially billable synthesis. The app remembers the voice for each engine separately. Both use the same reading speed (70–130%) and AI volume (0–100%). Local failures never trigger a paid fallback. Speech recognition and AI answers still follow the online settings.
 
@@ -101,11 +107,11 @@ sh deploy/install.sh
 
 Set `TELE_HELPER_NAME=가족` in the Pi’s private `~/tele/.env`. Replace the value with a short name (1–6 Korean or Latin letters, including internal spaces). Run `systemctl --user restart tele-helper`. The Pi uses this name in family support, booking emails and history. Missing or invalid names default to 가족 (family). Public screenshots always use 가족. Login and SSH accounts stay separate.
 
-The installer downloads pinned [LibreYOLO YOLO9 Tiny](https://huggingface.co/LibreYOLO/libreyolo-web) weights, checks their SHA-256 digest and installs the desktop entry. On graphical login it starts the systemd user unit. Check with `systemctl --user status tele-helper`. The unit does not need a separate enable step.
+The installer adds a desktop entry. On graphical login it starts the systemd user unit. Check with `systemctl --user status tele-helper`. The unit does not need a separate enable step.
 
-For an inverted camera mount, change `TELE_ROTATION` from the default `90` to `270` in the device's `.env`. A separate [leveling network](docs/hardware.md#휴대전화-수평-보정) estimates the phone's tilt and perspective on each detection. The installer trains it on the Pi using synthetic projections. On existing devices, update the source, run `python3 -m tele.train_level` from `~/tele`, then run `systemctl --user restart tele-helper`.
+For an inverted camera mount, change `TELE_ROTATION` from the default `90` to `270` in the device's `.env`. Restart the app with `systemctl --user restart tele-helper`.
 
-The corrected image expands to keep all four corners of the detected crop in view. If the phone is close to either side of the camera frame, follow the direction shown below the preview. The camera cannot recover content beyond its field of view.
+Place the phone upright with all four corners inside the camera view. The app preserves the full image without automatically zooming or straightening it. Installation and everyday use require no detection or leveling weights.
 
 For [Wi-Fi setup](docs/hardware.md#와이파이-설치-점검), use NetworkManager and `python3-gi` with an active desktop account allowed to scan and change networks. The app can reuse a saved NetworkManager profile without reading its password. When you type a new password and connect successfully, the app encrypts its copy in `~/tele/state/` and keeps the key separately in `~/.config/tele-helper/`. Protect both directories and the Pi account. Keep credentials out of `.env`, support history and public backups.
 
@@ -121,7 +127,7 @@ The [daily usage check](docs/benchmarks/day.md) exercises an hour of English and
 
 Sites handles sign-in and initial WebRTC signaling. Peers normally exchange video, audio, pointers and notes directly. When direct connections fail, the helper can load a trusted, short-lived TURN configuration in the browser for an encrypted relay call. The relay can see connection metadata. Its credentials stay out of Sites and the device. See [connection options](client/README.md).
 
-**Before sharing or sending a guidance request, cover passwords, verification codes, payment details and private notifications. Remove private items around the phone as well.** The shared view can switch back to the full camera image during a call. For each online guidance question or progress update, the Pi sends OpenAI the conversation text and two JPEGs from the same frame. Both show the detected phone or, without a detection, the entire camera image. One retains the original detail for reading text and icons. The other has a grid for locating the target. Both use the same leveling correction when available. The model is instructed to keep private details out of search queries. This does not redact the images or transcript. Camera and audio mocks alone still allow paid AI and search requests. Use `TELE_OFFLINE=1` for offline practice.
+**Before sharing or sending a guidance request, cover passwords, verification codes, payment details and private notifications. Remove private items around the phone as well.** The full camera image is visible throughout a call. For each online guidance question or progress update, the Pi sends OpenAI the conversation text and two JPEGs from the same frame. Both include the whole camera image. One retains the original detail for reading text and icons. The other has a grid for locating the target. The model is instructed to keep private details out of search queries. This does not redact the images or transcript. Camera and audio mocks alone still allow paid AI and search requests. Use `TELE_OFFLINE=1` for offline practice.
 
 The app keeps transcripts, notes, summaries and preferences in `~/tele/state/sessions.sqlite3`, without an automatic expiry date. It does not add raw audio or frames to that history. Protect access to the device account as the database is unencrypted.
 

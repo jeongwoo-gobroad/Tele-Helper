@@ -3,9 +3,9 @@ const url = new URL(location);
 const english = url.searchParams.get('lang') === 'en';
 if (english) {
   document.documentElement.lang = 'en';
-  document.title = 'Tele-Helper 1.3.1 · Remote phone support for families';
+  document.title = 'Tele-Helper 1.4.0 · Remote phone support for families';
   document.querySelector('meta[name="description"]').content =
-    'Get phone help from family or AI. Explore automatic camera framing, call audio controls and local weather searches in Tele-Helper 1.3.1.';
+    'Get phone help from family or AI. Explore the full camera view, two-way calls and maps in AI chat in Tele-Helper 1.4.0.';
   document.querySelector('meta[property="og:title"]').content = document.title;
   document.querySelector('meta[property="og:description"]').content = document.querySelector('meta[name="description"]').content;
   for (const item of document.querySelectorAll('[data-en]')) item.textContent = item.dataset.en;
@@ -53,7 +53,7 @@ const screens = [
     id: 'remote', icon: 'headset', name: label('가족한테 지원받기', 'Family support'),
     title: label('“사진은 어디에서 봐?”', '“Where are my photos?”'),
     steps: [
-      label('휴대폰을 찾지 못하면 카메라 전체 화면을 공유해요. 휴대폰과 주변의 개인 정보를 가린 뒤 ‘동의하고 연결하기’를 누르세요.', 'If the phone is not detected, the call shares the full camera view. Cover private details on and around the phone before tapping ‘동의하고 연결하기’ to share.'),
+      label('통화 중에는 카메라 전체 화면을 공유해요. 휴대폰과 주변의 개인 정보를 가린 뒤 ‘동의하고 연결하기’를 누르세요.', 'The call shares the full camera view throughout. Cover private details on and around the phone before tapping ‘동의하고 연결하기’ to share.'),
       label('가족이 사진 앱에 빨간 테두리를 쳤어요. 아래 메모를 읽고 휴대폰에서 분홍색 사진 그림을 눌러요.', 'Your helper marks Photos in red. Read the note, then tap the pink icon on your phone.'),
       label('‘공유 끝내기’나 홈을 누르면 공유가 끝나요. 통화 요약은 지원 이력에서 다시 볼 수 있어요.', 'End sharing or tap Home to stop. Revisit the call summary in History.')
     ],
@@ -72,19 +72,19 @@ const screens = [
   {
     id: 'assist', icon: 'focus', name: label('AI한테 지원받기', 'AI phone help'), examples: assistExamples,
     steps: [
-      label('휴대폰을 찾지 못하면 주변도 사진에 담겨요. 화면을 확인한 뒤 하고 싶은 일을 말하세요. AI가 먼저 웹 검색 없이 원본과 격자 사진을 살펴봐요.', 'If the phone is not detected, the picture includes its surroundings. Check the view, then say what you want to do. AI first examines the original and grid images without a web search.'),
-      label('확신도가 기준보다 낮을 때만 웹에서 답을 다시 확인해요. 자료가 나오면 ‘QR코드 표시하기’를 누르고 휴대폰으로 코드를 비춰 보세요.', 'AI checks the answer online only if confidence is below the cutoff. If sources are available, tap ‘QR코드 표시하기’ and scan the code to read one.'),
+      label('카메라에 보이는 주변도 사진에 담겨요. 화면을 확인한 뒤 하고 싶은 일을 말하세요. AI가 먼저 웹 검색 없이 원본과 격자 사진을 살펴봐요.', 'The picture includes the area around the phone. Check the view, then say what you want to do. AI first examines the original and grid images without a web search.'),
+      label('확신도가 기준보다 낮을 때만 웹에서 답을 다시 확인해요. 자료를 기기에서 읽으려면 ‘웹에서 바로보기’를, 휴대폰으로 읽으려면 ‘QR코드 표시하기’를 누르세요.', 'AI checks the answer online only if confidence is below the cutoff. Read a source on the device with ‘웹에서 바로보기’ or on a phone with ‘QR코드 표시하기’.'),
       label('표시와 안내가 같은 곳을 가리키는지 확인하고 휴대폰에서 눌러요. 다르면 누르지 말고 ‘잘 안돼요’를 골라요.', 'Check that the mark and the instructions agree before tapping your phone. If they differ, choose “잘 안돼요” (It didn’t work).')
     ],
     related: 'history', action: label('저장한 해결 방법 보기', 'Review the saved steps')
   },
   {
     id: 'chat', icon: 'speech', name: label('AI와 대화하기', 'AI chat'),
-    title: label('숫자를 비교하고 출처 확인하기', 'Compare numbers and check sources'),
+    title: label('장소 찾기와 자료 확인하기', 'Find places and check sources'),
     steps: [
       label('오늘 날씨는 ‘웹 참고’를 꺼 둬도 자동으로 검색해요. 지명을 말하지 않으면 기기에 설정한 지역을 써요. 다른 질문도 꼭 검색하려면 ‘웹 참고’를 켜세요.', 'The app searches for today’s weather even when ‘웹 참고’ is off. If you leave out the place, it uses the device’s default area. Check ‘웹 참고’ to require a search for other questions.'),
-      label('“쿠팡은 얼마예요?”라고 물어보세요. 공개 상품 페이지의 가격을 확인할 수 있는지 알려 줘요. 숫자는 막대그래프로 비교할 수 있어요. 배송비와 할인 조건도 살펴보세요.', 'Ask for a price on Coupang. AI tells you if it can verify a price on a public product page. A bar chart can help compare numbers. Check shipping and discount terms too.'),
-      label('답변은 제목과 목록으로 읽기 쉽게 보여요. 길면 오른쪽 막대를 길게 눌러 굵게 만든 뒤 위아래로 끌어 보세요. 아래 ‘QR코드 표시하기’를 누르면 휴대폰으로 출처를 확인할 수 있어요.', 'Replies can include headings and lists. Hold the scroll bar on the right to widen it, then drag through the answer. Choose ‘QR코드 표시하기’ to scan the source with your phone.')
+      label('“아까 말한 공원이 어디예요?”라고 물어보세요. 한 곳이면 지도가 열려요. 여러 곳이면 이름을 누르거나 “두 번째요”라고 말씀하세요.', 'Ask where the park mentioned earlier is. A single match opens in KakaoMap. For several matches, tap a place or say “the second one.”'),
+      label('상품 가격을 비교한 뒤 판매처에서 배송비와 할인을 확인하세요. 출처마다 위쪽 ‘QR코드 표시하기’는 휴대폰으로, 아래쪽 ‘웹에서 바로보기’는 기기에서 열어요.', 'After comparing prices, check shipping and discounts with the seller. Under each source, use the upper QR button to read on your phone or the lower Web button to read on the device.')
     ],
     related: 'history', action: label('지난 대화와 출처 찾기', 'Find past chats and sources')
   },
@@ -143,7 +143,7 @@ const screens = [
     steps: [
       label('날짜와 제목을 보고 지난 통화, 예약 요청, AI 안내나 대화, 외국어 연습을 찾아요.', 'Look up calls, scheduling requests, AI help, chats and language practice by date and topic.'),
       label('‘휴대전화에서 사진 찾기’처럼 원하는 제목을 누르면 그때 받은 안내를 다시 읽을 수 있어요.', 'Select a title like “Finding photos on my phone” to review the guidance.'),
-      label('웹 출처가 있는 기록은 주소별 QR 코드가 접혀 있어요. 필요한 것만 펼쳐서 확인해요.', 'Saved web sources have a collapsed QR code for each address. Expand the one you need.')
+      label('출처는 웹이나 QR코드로 다시 볼 수 있어요. ‘지도 다시 보기’나 장소 이름을 누르면 지도가 열려요.', 'Reopen sources on the web or by QR code. Tap ‘지도 다시 보기’ or a place name to reopen its map.')
     ],
     related: 'chat', action: label('웹 참고 대화 보기', 'Explore web chat')
   },
@@ -186,7 +186,7 @@ const screens = [
     id: 'voice', icon: 'sound', name: label('AI 목소리 설정', 'AI voice'),
     title: label('천천히, 듣기 좋은 크기로', 'Listen at your own pace'),
     steps: [
-      label('처음에는 기기에서 읽어 줘요. 한 줄을 고른 뒤 한국어, 일본어, 영어 듣기를 눌러 보세요.', 'On-device speech is the default. Select a row and preview Korean, Japanese or US English.'),
+      label('한 줄을 고른 뒤 한국어, 일본어, 영어 듣기를 눌러 보세요. 답변을 읽을 준비를 할 때는 ‘음성으로 합성 중…’이 보여요.', 'Select a row and preview Korean, Japanese or US English. ‘음성으로 합성 중…’ appears while the device prepares to read a reply aloud.'),
       label('OpenAI로 읽기를 고르면 읽을 글을 전송하고 요금이 들 수 있어요. 두 방식에서 고른 목소리는 따로 기억해요.', 'OpenAI speech sends the text to OpenAI and may incur charges. Each option remembers its own voice.'),
       label('말하는 속도는 70~130%, 목소리 크기는 0~100%로 조절해요. 예시에서는 속도 90%, 크기 80%예요. 가족과 통화하는 소리는 그대로예요.', 'Adjust the reading speed from 70 to 130% and the AI volume from 0 to 100%. This example uses 90% speed and 80% volume. Call volume stays the same.')
     ],
@@ -207,7 +207,7 @@ const screens = [
     title: label('가족이 사진 앱을 짚어 주는 방법', 'Mark the Photos app for your family'),
     steps: [
       label('부모님이 공유에 동의하면 PC나 Mac에서 로그인하고 연결해요. 마이크와 스피커를 고르세요. 말을 주고받을 때 송신과 수신 표시가 바뀌는지 확인해요. 끊기면 ‘소리 다시 연결’을 누르세요.', 'When your family member agrees to share, sign in on a PC or Mac and connect. Choose your microphone and speaker. Check the outgoing and incoming indicators as you take turns talking. Use ‘소리 다시 연결’ to reconnect audio.'),
-      label('‘가리키기’로 한 곳을 짚거나 ‘칸 표시’로 사진 앱을 감싸요. 예시는 가로 4칸, 세로 8칸이에요.', 'Point to a spot or highlight Photos in a grid. This example uses four columns and eight rows.'),
+      label('‘가리키기’로 한 곳을 짚거나 ‘칸 표시’로 사진 앱을 감싸요. 예시는 가로 4칸, 세로 7칸이에요.', 'Point to a spot or highlight Photos in a grid. This example uses four columns and seven rows.'),
       label('짧은 메모를 보내고 전달 표시를 확인해요. 안내가 끝나면 ‘연결 종료’를 눌러요.', 'Send a note and check its delivery status. End the connection when you’re done.')
     ],
     related: 'remote', action: label('부모님 쪽 화면 보기', 'See the parent’s view')
@@ -310,7 +310,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.3.1';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.4.0';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);

@@ -1,7 +1,6 @@
-"""Exercise real-mode camera transitions with generated pixels and fake camera hardware."""
+"""Exercise the fixed sensor view with generated pixels and fake camera hardware."""
 
 import os
-import threading
 import time
 import unittest
 from types import SimpleNamespace
@@ -9,7 +8,7 @@ from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
-from tele.leveling import Level, level_crop
+from tele.leveling import Level
 from tele.services import ServiceError
 from tele.vision import Camera, PhoneView, cell_mark, guidance_images, phone_view
 
@@ -45,44 +44,42 @@ class CameraFallbackTests(unittest.TestCase):
                 self.assertAlmostEqual(first[axis], area[axis])
                 self.assertAlmostEqual(last[axis] + last[extent], area[axis] + area[extent])
 
-    def test_revision_survives_jitter_but_not_reposition_or_reacquisition(self):
+    def test_marks_survive_occlusion_until_the_sensor_dimensions_change(self):
         with patch.object(Camera, "_run"):
             camera = Camera(False, self.fail)
             camera.thread.join(2)
         self.addCleanup(camera.close)
         with self.assertRaises(ServiceError):
             camera.snapshot()
-        left = np.array([0, 60, 190, 580])
-        right = np.array([170, 60, 360, 580])
-        camera._publish(self.frame, (left, Level()))
-        old = camera.snapshot().revision
-        self.assertTrue(camera.apply_mark(self.mark, old))
-        camera._publish(self.frame, (left + [0, 48, 0, 48], Level()))
-        self.assertEqual(camera.snapshot().revision, old)
-        self.assertEqual(camera.mark, self.mark)
-        camera._publish(self.frame, (right, Level()))
-        self.assertEqual(camera.edge, "right")
+        camera._publish(self.frame)
+        first = camera.snapshot()
+        self.assertTrue(camera.apply_mark(self.mark, first.revision))
+        for pixels in (np.zeros_like(self.frame), np.roll(self.frame, 90, axis=1), self.frame):
+            camera._publish(pixels)
+            self.assertEqual(camera.snapshot().revision, first.revision)
+            self.assertEqual(camera.snapshot().bounds, first.bounds)
+            self.assertEqual(camera.mark, self.mark)
+        camera._publish(cv2.rotate(self.frame, cv2.ROTATE_90_CLOCKWISE))
         self.assertIsNone(camera.mark)
-        self.assertFalse(camera.apply_mark(self.mark, old))
+        self.assertFalse(camera.apply_mark(self.mark, first.revision))
         last = camera.snapshot().revision
-        camera._publish(self.frame, None)
-        camera._publish(self.frame, (right, Level()))
-        self.assertFalse(camera.apply_mark(self.mark, last))
         camera.close()
         self.assertIsNone(camera.latest)
-        self.assertFalse(camera.apply_mark(self.mark, old))
+        self.assertFalse(camera.apply_mark(self.mark, last))
 
-    def start_camera(self, detector):
-        sensor = Mock(camera_properties={}, camera_controls={})
-        sensor.capture_array.return_value = cv2.rotate(self.frame, cv2.ROTATE_90_CLOCKWISE)
+    def start_camera(self, mock=False):
+        self.sensor = Mock(camera_properties={}, camera_controls={})
+        self.sensor.capture_array.return_value = cv2.rotate(self.frame, cv2.ROTATE_90_CLOCKWISE)
         modules = {"libcamera": SimpleNamespace(controls=None),
-                   "picamera2": SimpleNamespace(Picamera2=lambda: sensor)}
+                   "picamera2": SimpleNamespace(Picamera2=lambda: self.sensor)}
         self.enterContext(patch.dict("sys.modules", modules))
         self.enterContext(patch.dict(os.environ, TELE_ROTATION="270"))
-        self.enterContext(patch("tele.vision.Detector", detector))
-        self.enterContext(patch("tele.vision.estimate_level", return_value=Level(3, -1)))
+        for name in ("tele.vision.Detector", "tele.vision.PhoneTracker",
+                     "tele.leveling.estimate_level", "tele.leveling.level_crop"):
+            model = self.enterContext(patch(name, side_effect=AssertionError(name)))
+            self.addCleanup(model.assert_not_called)
         self.notices = []
-        camera = Camera(False, self.notices.append)
+        camera = Camera(mock, self.notices.append)
         self.addCleanup(camera.thread.join, 3)
         self.addCleanup(camera.close)
         return camera
@@ -94,42 +91,33 @@ class CameraFallbackTests(unittest.TestCase):
                 self.fail("Camera state timeout")
             time.sleep(.01)
 
-    def test_live_loop_shows_full_while_loading_then_levels_and_immediately_restores(self):
-        load, lose = threading.Event(), threading.Event()
-
-        def detector():
-            load.wait(5)
-            return Mock(locate=lambda _: None if lose.is_set() else self.box)
-
-        camera = self.start_camera(detector)
-        self.addCleanup(load.set)
+    def test_live_loop_only_applies_mount_orientation_through_repeated_occlusions(self):
+        camera = self.start_camera()
         self.wait_for(lambda: camera.view is not None)
         first = camera.snapshot()
         self.assertTrue(first.full_frame)
         np.testing.assert_array_equal(first.original, self.frame)
         self.assertTrue(camera.apply_mark(self.mark, first.revision))
-        load.set()
-        self.wait_for(lambda: not camera.snapshot().full_frame)
-        crop = camera.snapshot()
-        self.assertIsNone(camera.mark)
-        self.assertFalse(camera.apply_mark(self.mark, first.revision))
-        expected = level_crop(self.frame[60:580, 54:306], Level(3, -1))
-        np.testing.assert_array_equal(crop.original, expected)
-        self.assertTrue(camera.apply_mark(self.mark, crop.revision))
-        lose.set()
-        self.wait_for(lambda: camera.snapshot().full_frame)
-        self.assertIsNone(camera.mark)
-        self.assertEqual(camera.edge, "")
-        self.assertFalse(camera.apply_mark(self.mark, crop.revision))
-        np.testing.assert_array_equal(camera.snapshot().original, self.frame)
+        for covered in (True, False) * 3:
+            pixels = self.frame.copy()
+            if covered:
+                pixels[60:460, 32:] = (80, 140, 218)
+            self.sensor.capture_array.return_value = cv2.rotate(pixels, cv2.ROTATE_90_CLOCKWISE)
+            self.wait_for(lambda: np.array_equal(camera.snapshot().original, pixels))
+            current = camera.snapshot()
+            self.assertTrue(current.full_frame)
+            self.assertEqual(current.bounds, first.bounds)
+            self.assertEqual(current.revision, first.revision)
+            self.assertEqual(camera.mark, self.mark)
+            np.testing.assert_array_equal(current.phone,
+                                          cv2.resize(pixels, first.bounds[2:], interpolation=cv2.INTER_AREA))
         self.assertEqual(self.notices, [])
 
-    def test_missing_detector_keeps_camera_live(self):
-        detector = Mock(side_effect=FileNotFoundError)
-        camera = self.start_camera(detector)
-        self.wait_for(lambda: self.notices and camera.view is not None)
-        before = camera.snapshot()
-        self.wait_for(lambda: camera.view is not before)
+    def test_practice_uses_the_same_full_frame_without_opening_models_or_sensor(self):
+        self.enterContext(patch("tele.vision.mock_camera", return_value=(self.frame, self.box)))
+        camera = self.start_camera(mock=True)
+        camera.thread.join(3)
         self.assertTrue(camera.snapshot().full_frame)
-        self.assertEqual(len(self.notices), 1)
-        detector.assert_called_once()
+        np.testing.assert_array_equal(camera.snapshot().original, self.frame)
+        self.sensor.start.assert_not_called()
+        self.assertEqual(self.notices, [])

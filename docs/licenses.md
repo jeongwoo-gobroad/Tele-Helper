@@ -20,13 +20,14 @@ Tele-Helper source is distributed under [GNU GPL version 3](../LICENSE). Third-p
 | --- | --- |
 | [Python 3](https://docs.python.org/3/license.html) | 현재 CPython 3 계열의 PSF 라이선스는 GPL 호환입니다. |
 | [PyQt6](https://www.riverbankcomputing.com/software/pyqt/) 6.9.0-2 | 공개 버전은 **GPL v3**입니다. Qt 라이브러리의 LGPL과 구분합니다. |
+| [PyQt-WebEngine](https://www.riverbankcomputing.com/software/pyqtwebengine/) · [Qt WebEngine과 Chromium](https://doc.qt.io/qt-6/qtwebengine-licensing.html) | `python3-pyqt6.qtwebengine`은 기기에서 설치합니다. 공개 Python 바인딩은 GPL v3이며 Qt 부분도 GPL v3를 선택할 수 있습니다. Chromium은 구성요소별 조건을 따릅니다. 기기 이미지를 배포할 때 해당 빌드의 고지와 소스 제공 의무를 확인하세요. |
 | [PyGObject](https://pygobject.gnome.org/) 3.50.0 · [GIO](https://docs.gtk.org/gio/)/GLib 2.84.4 | 와이파이 제어에 쓰는 OS 패키지 `python3-gi`와 `libglib2.0-0t64`의 주 라이선스는 LGPL-2.1-or-later입니다. 기기에 설치된 동적 라이브러리를 사용합니다. |
 | [NetworkManager](https://networkmanager.dev/docs/api/latest/) 1.52.1 | Pi에서 별도 프로세스로 실행되는 운영체제 서비스입니다. 주 라이선스는 GPL-2.0-or-later입니다. 앱은 시스템 D-Bus로 요청하며 이 저장소에 서비스 실행 파일을 포함하지 않습니다. |
 | [Qt 6](https://doc.qt.io/qt-6/licensing.html) · [Widgets](https://github.com/qt/qtbase/blob/dev/src/widgets/kernel/qwidget.cpp) · [SVG](https://doc.qt.io/qt-6/qtsvg-index.html) · [Wayland 클라이언트](https://github.com/qt/qtwayland/blob/6.8/src/client/qwaylanddisplay.cpp) | 확인한 공개 모듈에는 GPL v3 또는 LGPL v3 선택지가 있습니다. Pi OS의 동적 라이브러리를 사용합니다. LGPL 라이브러리를 함께 배포할 경우 그 라이브러리의 수정·교체 권리도 보존합니다. |
 | [MeCab 및 Python 바인딩](https://packages.debian.org/trixie/python3-mecab) | Debian 패키지의 원저작물은 BSD-3-Clause, GPL-2.0-or-later 또는 LGPL-2.1-or-later 중 선택합니다. 기기에서 일본어 단어의 읽기를 찾습니다. |
 | [MeCab IPADIC UTF-8](https://packages.debian.org/trixie/mecab-ipadic-utf8) | [BSD-3-Clause-with-ICOT-term 고지](https://metadata.ftp-master.debian.org/changelogs/main/m/mecab-ipadic/mecab-ipadic_2.7.0-20070801%2Bmain-3_copyright)를 따르는 별도 사전 데이터입니다. 저장소에 사전을 포함하지 않습니다. 기기 이미지에 사전을 넣어 배포할 때는 저작권 고지와 ICOT 조건을 포함한 전문을 유지하세요. |
 | [Picamera2](https://github.com/raspberrypi/picamera2/blob/v0.3.39/LICENSE) 0.3.39-1 · [libcamera](https://github.com/libcamera-org/libcamera/blob/master/src/py/libcamera/py_main.cpp) | Python 카메라 인터페이스는 BSD-2-Clause, libcamera 코어와 확인한 Python 바인딩은 LGPL-2.1-or-later입니다. |
-| [OpenCV](https://opencv.org/license/) 4.10.0+dfsg-5 | 4.5 이상은 Apache-2.0입니다. DNN 모듈로 ONNX를 읽습니다. 이 경로에 Ultralytics 패키지나 ONNX Runtime은 필요하지 않습니다. |
+| [OpenCV](https://opencv.org/license/) 4.10.0+dfsg-5 | 4.5 이상은 Apache-2.0입니다. 영상 크기 조정과 격자 계산에 사용합니다. 과거 검출 시험만 DNN 모듈로 ONNX를 읽습니다. |
 | [NumPy](https://github.com/numpy/numpy/blob/main/LICENSE.txt) · [Pillow](https://github.com/python-pillow/Pillow/blob/main/LICENSE) | 각각 BSD-3-Clause, MIT-CMU 계열입니다. 배열 처리와 모의 카메라 그림에 사용합니다. |
 | [aiortc](https://github.com/aiortc/aiortc/blob/1.11.0/LICENSE) 1.11.0-1 · [PyAV](https://github.com/PyAV-Org/PyAV/blob/v14.2.0/LICENSE.txt) 14.2.0-1 | 모두 BSD-3-Clause입니다. 브라우저 측은 내장 WebRTC API를 사용합니다. |
 | [FFmpeg](https://ffmpeg.org/legal.html) 8:7.1.6-0+deb13u1+rpt1 | 확인한 Pi에서 `ffmpeg -L`은 GPL-2.0-or-later를 표시합니다. 빌드에 `--enable-gpl`이 있고 `--enable-nonfree`는 없습니다. 이 버전은 GPL v3를 선택할 수 있습니다. 다른 FFmpeg 빌드나 PyAV 휠에는 별도 확인이 필요합니다. |
@@ -45,7 +46,7 @@ QR 표시에는 [python-qrcode](https://github.com/lincolnloop/python-qrcode/blo
 
 ## 휴대전화 탐지 가중치
 
-[다운로드 도구](../server/fetch_model.py)는 [LibreYOLO Web의 고정 리비전](https://huggingface.co/LibreYOLO/libreyolo-web/blob/4421dab86a8a00005a8ed349cf388234f5e3c4b1/README.md)에서 [yolo9_t.onnx](https://huggingface.co/LibreYOLO/libreyolo-web/blob/4421dab86a8a00005a8ed349cf388234f5e3c4b1/yolo9_t.onnx)만 별도로 받습니다. 8,444,297바이트이며, [영상 처리 코드](../server/tele/vision.py)가 확인하는 SHA-256은 다음과 같습니다.
+1.4.0부터 기기의 영상 처리와 기본 설치에는 휴대전화 검출 및 수평 보정 가중치가 필요하지 않습니다. 이전 버전의 검사를 재현하는 [다운로드 도구](../server/fetch_model.py)는 [LibreYOLO Web의 고정 리비전](https://huggingface.co/LibreYOLO/libreyolo-web/blob/4421dab86a8a00005a8ed349cf388234f5e3c4b1/README.md)에서 [yolo9_t.onnx](https://huggingface.co/LibreYOLO/libreyolo-web/blob/4421dab86a8a00005a8ed349cf388234f5e3c4b1/yolo9_t.onnx)만 별도로 받습니다. 8,444,297바이트이며, [영상 처리 코드](../server/tele/vision.py)가 확인하는 SHA-256은 다음과 같습니다.
 
 ```text
 628cc6f139903089e49ef84955b1b343c459cc1a2baf431a950bf98b070c733a
@@ -55,7 +56,7 @@ QR 표시에는 [python-qrcode](https://github.com/lincolnloop/python-qrcode/blo
 
 이 저장소에는 ONNX 바이너리가 없습니다. 가중치를 기기에 넣어 전달할 때 아래 MIT 고지를 함께 제공하세요. 다른 체크포인트로 바꿀 때는 [가중치별 조건 차이](https://github.com/LibreYOLO/libreyolo/blob/release/LICENSE)를 확인하고 출처와 해시, 고지도 갱신합니다.
 
-별도의 [수평 보정 신경망](../server/tele/train_level.py)은 이 프로젝트의 GPL-3.0 코드가 NumPy로 생성한 투영 좌표와 OpenCV의 `ANN_MLP`로 기기에서 학습합니다. `models/level-v1.xml`은 설치 중 생성됩니다. 이 단계에 외부 학습 데이터나 추가 배포 가중치를 사용하지 않습니다.
+별도의 [수평 보정 신경망](../server/tele/train_level.py)은 이 프로젝트의 GPL-3.0 코드가 NumPy로 생성한 투영 좌표와 OpenCV의 `ANN_MLP`로 기기에서 학습합니다. 이전 버전의 보정 검사를 위해 학습을 실행하면 `models/level-v1.xml`이 생성됩니다. 이 단계에 외부 학습 데이터나 추가 배포 가중치를 사용하지 않습니다.
 
 ## 기기 내 음성 합성
 
@@ -81,6 +82,7 @@ QR 표시에는 [python-qrcode](https://github.com/lincolnloop/python-qrcode/blo
 OpenAI와 Google의 모델이나 SDK를 저장소에서 배포하지 않습니다. 서버는 HTTPS 요청을 보내며, Gmail은 별도 설정을 거쳐 SMTP로 보낼 수도 있습니다.
 
 - [OpenAI 서비스 계약](https://openai.com/policies/services-agreement/)과 [사용 정책](https://openai.com/policies/usage-policies/)을 적용합니다. [음성 합성 안내](https://developers.openai.com/api/docs/guides/text-to-speech/)에 따라 사용자가 듣는 목소리가 AI 합성임을 표시합니다. 통화 전사와 화면 전송 전 참가자에게 처리 범위를 알리고 동의를 받습니다.
+- 지도는 [카카오맵 검색 링크](https://apis.map.kakao.com/web/guide/)로 엽니다. 지도 데이터와 출처 페이지의 콘텐츠에는 각 제공자의 이용 조건과 저작권이 적용됩니다. 이 저장소에는 지도 타일이나 카카오 SDK를 포함하지 않습니다.
 - Gmail 연결에는 [Google API 사용자 데이터 정책](https://developers.google.com/terms/api-services-user-data-policy)과 [Workspace 정책](https://developers.google.com/workspace/workspace-api-user-data-developer-policy)이 적용됩니다. OAuth 방식은 계정 확인용 `openid email`과 발송용 [gmail.send](https://developers.google.com/workspace/gmail/api/auth/scopes)를 요청합니다. [계정 연결 설명](services.md)에서 확인할 수 있습니다.
 
 ## Third-party notices
