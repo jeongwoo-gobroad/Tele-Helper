@@ -1,10 +1,14 @@
-# Tele Helper 1.3.0
+# Tele Helper 1.3.1
 
 [English](README.md) · [제품 소개](https://jeongwoo-gobroad.github.io/Tele-Helper/) · [헬퍼 로그인](https://tele-helper.xoild.chatgpt.site/) · [3D 조립도](https://tele-advisor.xoild.chatgpt.site/)
 
 부모님이 스마트폰을 뒤쪽 거치대에 올리면 앞쪽 터치 화면에 휴대전화가 보입니다. 가족이나 AI가 누를 곳을 표시합니다. 부모님은 옆으로 손을 넣어 실제 휴대전화를 누릅니다. 스마트폰에 원격 조작 앱을 설치할 필요가 없습니다.
 
 <img alt="Tele-Advisor Astra 탁상형 기기의 조립 렌더링" src="docs/assets/astra.png" width="650">
+
+## 1.3.1 통화 소리
+
+[웹 도우미](client/README.md)에서 마이크와 스피커를 고르세요. 출력 선택을 지원하는 브라우저에서 스피커 목록이 보입니다. 직접 선택한 장치는 같은 브라우저에서 기억합니다. 내가 말할 때는 **송신**, 부모님이 말할 때는 **수신** 표시를 확인하세요. **부모님 기기에 소리 도착**은 소리가 기기의 출력 스트림까지 전달됐다는 뜻입니다. 실제로 들리는지 서로 확인하세요. **소리 다시 연결**을 누르면 영상과 메모를 유지하며 음성을 다시 연결합니다. 기기의 USB 이어폰을 뺐다면 다시 꽂고 새로 통화하세요.
 
 ## 1.3.0에서 달라진 점
 

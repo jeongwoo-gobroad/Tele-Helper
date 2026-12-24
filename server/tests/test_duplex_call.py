@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import numpy as np
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
-from tele.__main__ import prepare_audio_locale
 from tele.remote import Microphone, Remote
 from tele.services.usb_audio import Headset
 
@@ -28,10 +27,13 @@ class HelperTrack(Microphone):
 
 class DuplexCallTests(unittest.IsolatedAsyncioTestCase):
     async def test_late_helper_microphone_and_pinned_device_audio(self):
-        # 앞선 Qt 검사에서 언어가 바뀌어도 실제 앱과 같은 상태로 코덱을 열어요.
+        # 창을 연 후 언어 설정이 다시 바뀌어도 통화 자체가 복구해야 해요.
         if hasattr(locale, "LC_MESSAGES"):
             self.addCleanup(locale.setlocale, locale.LC_MESSAGES, locale.setlocale(locale.LC_MESSAGES))
-        prepare_audio_locale()
+            try:
+                locale.setlocale(locale.LC_MESSAGES, "ko_KR.UTF-8")
+            except locale.Error:
+                pass
 
         def peer():
             return RTCPeerConnection(RTCConfiguration(iceServers=[]))

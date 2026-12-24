@@ -1,10 +1,14 @@
-# Tele Helper 1.3.0
+# Tele Helper 1.3.1
 
 [한국어](README.ko.md) · [Project page](https://jeongwoo-gobroad.github.io/Tele-Helper/) · [Helper sign-in](https://tele-helper.xoild.chatgpt.site/) · [3D assembly](https://tele-advisor.xoild.chatgpt.site/)
 
 Tele Helper lets an older adult ask a family member or AI for help with a smartphone. A Raspberry Pi shows a close-up of the phone in the rear dock. The helper highlights a spot on the image. The person at the device reaches in from the side and taps their own phone. No phone-side agent or OS control permission is needed.
 
 <img alt="Tele-Advisor Astra desktop enclosure, CAD rendering" src="docs/assets/astra.png" width="650">
+
+## Call audio in 1.3.1
+
+Use the [web helper](client/README.md) to select your microphone and, in supported browsers, your speaker. The browser remembers explicit choices. Check **송신** as you speak and **수신** as the other person replies. **부모님 기기에 소리 도착** means the Pi wrote non-silent audio to its output stream. Ask the listener to confirm they can hear it. Select **소리 다시 연결** to reconnect audio without losing the video or notes. If the Pi headset is unplugged, reconnect it and start a new call.
 
 ## What’s new in 1.3.0
 

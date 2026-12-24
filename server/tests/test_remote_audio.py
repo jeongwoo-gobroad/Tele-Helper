@@ -138,6 +138,61 @@ class RemoteAudioTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await self.mic.recv()).to_ndarray().any())
         self.command.assert_called_with("arecord", 16000, 42)
 
+    async def test_usb_microphone_recovers_once_without_changing_device(self):
+        self.begin()
+        after = Mock(returncode=None, wait=AsyncMock())
+        after.stdout.readexactly = AsyncMock(side_effect=[PCM, asyncio.IncompleteReadError(b"", 640)])
+        self.recorder.stdout.readexactly.side_effect = [PCM, asyncio.IncompleteReadError(b"", 640)]
+        self.spawn.side_effect = [self.recorder, after]
+        for present in (True, False, True, False, False):
+            self.assertEqual(bool((await self.mic.recv()).to_ndarray().any()), present)
+        self.assertEqual(self.command.call_args_list, [call("arecord", 16000, 40)] * 2)
+        self.notice.assert_called_once()
+        self.assertEqual(self.log.audio.failed, {"source"})
+        self.recorder.terminate.assert_called_once()
+        after.terminate.assert_called_once()
+
+    async def test_output_pipe_recovers_on_the_same_sink_without_replaying(self):
+        self.begin()
+        replacement = Mock(returncode=None, wait=AsyncMock())
+        replacement.stdin.drain = AsyncMock()
+        self.player.stdin.drain.side_effect = [None, BrokenPipeError()]
+        self.spawn.side_effect = [self.player, replacement]
+        frame = await incoming().recv()
+        track = SimpleNamespace(recv=AsyncMock(side_effect=[frame, frame, frame, MediaStreamError()]))
+        await listen(track, self.log, self.notice)
+        self.assertEqual(self.command.call_args_list, [call("aplay", 16000, 41)] * 2)
+        self.assertEqual(self.player.stdin.write.call_count, 2)
+        replacement.stdin.write.assert_called_once()
+        self.assertEqual(self.log.buffers["assistant"], PCM * 3)
+        self.notice.assert_not_called()
+
+    async def test_change_in_audio_layout_keeps_playback_alive(self):
+        self.begin()
+        stereo = AudioFrame(format="s16", layout="stereo", samples=960)
+        stereo.sample_rate = 48000
+        stereo.planes[0].update(bytes(3840))
+        mono = await incoming().recv()
+        track = SimpleNamespace(recv=AsyncMock(side_effect=[stereo, mono, MediaStreamError()]))
+        await listen(track, self.log, self.notice)
+        self.assertEqual(self.player.stdin.write.call_count, 2)
+        self.assertEqual(self.player.stdin.write.call_args.args, (PCM,))
+        self.notice.assert_not_called()
+
+    async def test_audio_report_requires_samples_and_expires_without_more_frames(self):
+        self.begin()
+        audio = self.log.audio
+        start = time.monotonic()
+        self.assertEqual(audio.status(start)["sink"], "waiting")
+        self.assertEqual(audio.status(start - 6)["sink"], "missing")
+        audio.transferred("source", PCM)
+        audio.transferred("sink", b"\x00\x10\x00\xf0" * 160)
+        self.assertEqual(audio.status(start), {"type": "audio", "source": "quiet", "sink": "active"})
+        audio.last_frame["sink"] -= 4
+        self.assertEqual(audio.status(start)["sink"], "missing")
+        self.monitor.current = Headset(63, 41)
+        self.assertEqual(audio.status(start)["source"], "unavailable")
+
     async def test_missing_output_does_not_disable_input(self):
         self.monitor.current = Headset(40, None)
         self.begin()

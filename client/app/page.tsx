@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { turnConfig } from "./turn";
 import { watchConnection } from "./connection";
-import { initialAudio, openCallAudio } from "./call-audio";
+import { initialAudio, openCallAudio, type Signal } from "./call-audio";
+import { deviceAudioHint, readDeviceAudio } from "./device-audio";
 import { boxAt, fallback, markForFrame, readGeometry, rowCount, sameFrame } from "./grid";
 import { Maintenance } from "./maintenance";
 import {
@@ -213,6 +214,14 @@ function SignIn({ done }: { done: (session: Session) => void }) {
 }
 
 type Mark = { type: "point" | "box"; x: number; y: number; w?: number; h?: number };
+
+function AudioSignal({ direction, signal }: { direction: string; signal: Signal }) {
+  const label = {
+    checking: "확인 중", active: "소리 감지", quiet: "조용함", missing: "신호 없음", unknown: "측정 불가",
+  }[signal];
+  return <span className="audioSignal" data-signal={signal}>{direction} {label}</span>;
+}
+
 function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
   const [maintenance, setMaintenance] = useState(false);
   const dismissMaintenance = useCallback(() => setMaintenance(false), []);
@@ -221,6 +230,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
   const stopWatching = useRef<(() => void) | null>(null);
   const [hint, say] = useState("부모님 기기에서 화면 공유를 먼저 시작해 주세요.");
   const [sound, setSound] = useState(initialAudio);
+  const [deviceAudio, setDeviceAudio] = useState<ReturnType<typeof readDeviceAudio>>();
   const [tool, select] = useState<"point" | "box">("point");
   const [grid, resize] = useState(0),
     [note, write] = useState(""),
@@ -277,6 +287,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
     setArea(null);
     say(message);
     setSound(initialAudio);
+    setDeviceAudio(undefined);
     write("");
     sentRevisions.current = [];
     confirm(false);
@@ -320,6 +331,8 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
       if (!active() || typeof e.data !== "string") return;
       // 기본 데이터 채널은 전송 순서대로 확인 메시지를 돌려줘요.
       if (e.data === "note-ok") return confirm(sentRevisions.current.shift() === revision.current);
+      const device = readDeviceAudio(e.data);
+      if (device) return setDeviceAudio(device);
       const geometry = readGeometry(e.data);
       if (geometry === undefined) return;
       if (!sameFrame(currentArea.current, geometry)) draw(null);
@@ -485,7 +498,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
               </div>
             )}
           </div>
-          <audio ref={audio} autoPlay playsInline />
+          <audio ref={audio} playsInline />
           {guiding && <p>{!area ? "화면을 확인하고 있어요." :
             area.fullFrame ? "카메라 화면 전체를 보며 표시할 수 있습니다." : hint}</p>}
         </section>
@@ -512,37 +525,75 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
             </div>
             {phase !== "idle" && (
               <div className="callAudio">
-                <div role="status">
-                  {sound.pending ? "브라우저에서 마이크를 허용해 주세요." :
-                    sound.warning || (sound.enabled ? "내 마이크 켜짐" : "내 마이크 꺼짐")}
+                <div className="audioLine">
+                  <span role="status">
+                    {sound.pending ? "브라우저에서 마이크를 허용해 주세요." :
+                      sound.warning || (sound.enabled ? "내 마이크 켜짐" : "내 마이크 꺼짐")}
+                  </span>
+                  {guiding && sound.enabled && !sound.warning && !sound.pending &&
+                    <AudioSignal direction="송신" signal={sound.sending} />}
                 </div>
                 {sound.choices.length > 0 && (
-                  <select
-                    aria-label="내 마이크 선택"
-                    disabled={sound.pending}
-                    value={sound.input}
-                    onChange={(event) => void callAudio.current?.capture(event.target.value)}
-                  >
-                    {!sound.choices.some((device) => device.id === sound.input) && (
-                      <option value="" disabled>마이크 선택</option>
-                    )}
-                    {sound.choices.map((device) => (
-                      <option value={device.id} key={device.id}>{device.name}</option>
-                    ))}
-                  </select>
+                  <div className="audioDevice">
+                    <Mic aria-hidden size={17} />
+                    <select
+                      aria-label="내 마이크 선택"
+                      disabled={sound.pending}
+                      value={sound.input}
+                      onChange={(event) => void callAudio.current?.capture(event.target.value)}
+                    >
+                      {!sound.choices.some((device) => device.id === sound.input) && (
+                        <option value="" disabled>마이크 선택</option>
+                      )}
+                      {sound.choices.map((device) => (
+                        <option value={device.id} key={device.id}>{device.name}</option>
+                      ))}
+                    </select>
+                  </div>
                 )}
                 {guiding && (
-                  <div role="status">
-                    {sound.playback === "blocked" ? (
-                      <>
-                        부모님 소리가 멈췄어요. 브라우저의 소리 권한을 확인하세요.
-                        <button className="enable" onClick={() => void callAudio.current?.play()}>
-                          <Volume2 />소리 켜기
-                        </button>
-                      </>
-                    ) : sound.playback === "ended" ? "부모님 음성 연결이 끝났어요." :
-                      sound.playback === "playing" ? "부모님 음성 재생 중" : "부모님 음성을 기다리고 있어요."}
-                  </div>
+                  <>
+                    <div className="audioLine">
+                      <span role="status">
+                        {sound.playback === "blocked" ? "부모님 소리가 멈췄어요. 브라우저의 소리 권한을 확인하세요." :
+                          sound.playback === "ended" ? "부모님 음성 연결이 끝났어요." :
+                          sound.receiving === "missing" ? "부모님 음성이 오지 않아요. 연결을 확인하세요." :
+                          sound.playback === "playing" ? "부모님 음성 재생 중" : "부모님 음성을 기다리고 있어요."}
+                      </span>
+                      {sound.playback !== "ended" && <AudioSignal direction="수신" signal={sound.receiving} />}
+                    </div>
+                    {(sound.speakers.length > 0 || sound.output) && (
+                      <div className="audioDevice">
+                        <Volume2 aria-hidden size={17} />
+                        <select
+                          aria-label="내 스피커 선택"
+                          disabled={sound.routing}
+                          value={sound.output}
+                          onChange={(event) => void callAudio.current?.selectOutput(event.target.value)}
+                        >
+                          <option value="">컴퓨터 기본 출력</option>
+                          {sound.output && !sound.speakers.some((device) => device.id === sound.output) &&
+                            <option value={sound.output} disabled>연결이 끊긴 스피커</option>}
+                          {sound.speakers.map((device) => (
+                            <option value={device.id} key={device.id}>{device.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    {sound.outputWarning && <span role="status">{sound.outputWarning}</span>}
+                    <div className="audioLine">
+                      <span className="deviceAudio">{deviceAudioHint(deviceAudio)}</span>
+                      {sound.playback !== "blocked" && (
+                        <button className="restartSound" disabled={sound.pending || sound.routing}
+                          onClick={() => callAudio.current?.reconnect()}>소리 다시 연결</button>
+                      )}
+                    </div>
+                    {sound.playback === "blocked" && (
+                      <button className="enable" onClick={() => void callAudio.current?.play()}>
+                        <Volume2 />소리 켜기
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             )}

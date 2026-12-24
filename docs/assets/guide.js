@@ -3,9 +3,9 @@ const url = new URL(location);
 const english = url.searchParams.get('lang') === 'en';
 if (english) {
   document.documentElement.lang = 'en';
-  document.title = 'Tele-Helper 1.3.0 · Remote phone support for families';
+  document.title = 'Tele-Helper 1.3.1 · Remote phone support for families';
   document.querySelector('meta[name="description"]').content =
-    'Get phone help from family or AI. Explore automatic camera framing, call audio controls and local weather searches in Tele-Helper 1.3.0.';
+    'Get phone help from family or AI. Explore automatic camera framing, call audio controls and local weather searches in Tele-Helper 1.3.1.';
   document.querySelector('meta[property="og:title"]').content = document.title;
   document.querySelector('meta[property="og:description"]').content = document.querySelector('meta[name="description"]').content;
   for (const item of document.querySelectorAll('[data-en]')) item.textContent = item.dataset.en;
@@ -206,7 +206,7 @@ const screens = [
     id: 'helper', web: true, icon: 'desktop', name: label('웹 도우미', 'Web helper'),
     title: label('가족이 사진 앱을 짚어 주는 방법', 'Mark the Photos app for your family'),
     steps: [
-      label('부모님이 공유에 동의하면 PC나 Mac에서 로그인하고 연결해요. 통화에 쓸 마이크를 골라요. 재생이 막히면 브라우저의 소리 권한을 확인하고 ‘소리 켜기’를 누르세요.', 'When your family member agrees to share, sign in on a PC or Mac and connect. Choose your microphone. If playback is blocked, check the browser’s sound permission and select ‘소리 켜기’.'),
+      label('부모님이 공유에 동의하면 PC나 Mac에서 로그인하고 연결해요. 마이크와 스피커를 고르세요. 말을 주고받을 때 송신과 수신 표시가 바뀌는지 확인해요. 끊기면 ‘소리 다시 연결’을 누르세요.', 'When your family member agrees to share, sign in on a PC or Mac and connect. Choose your microphone and speaker. Check the outgoing and incoming indicators as you take turns talking. Use ‘소리 다시 연결’ to reconnect audio.'),
       label('‘가리키기’로 한 곳을 짚거나 ‘칸 표시’로 사진 앱을 감싸요. 예시는 가로 4칸, 세로 8칸이에요.', 'Point to a spot or highlight Photos in a grid. This example uses four columns and eight rows.'),
       label('짧은 메모를 보내고 전달 표시를 확인해요. 안내가 끝나면 ‘연결 종료’를 눌러요.', 'Send a note and check its delivery status. End the connection when you’re done.')
     ],
@@ -310,7 +310,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.3.0';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.3.1';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);

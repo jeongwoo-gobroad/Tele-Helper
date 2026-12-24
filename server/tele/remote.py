@@ -21,6 +21,7 @@ from aiortc import (
 from aiortc.mediastreams import MediaStreamError
 from av import AudioFrame, AudioResampler, VideoFrame
 
+from .audio_locale import prepare_audio_locale
 from .helper import helper_name, with_particle
 from .services import ServiceError
 from .services.usb_audio import audio_command
@@ -85,6 +86,7 @@ class Screen(VideoStreamTrack):
 
 class Transcripts:
     def __init__(self, services, record):
+        prepare_audio_locale()
         self.services = services
         self.audio = CallAudio(services)
         self.record = record
@@ -165,6 +167,46 @@ class CallAudio:
         self.initial = self.monitor.current if self.monitor is not None else None
         self.failed = set()
         self.processes = {}
+        self.last_frame = {}
+        self.last_sound = {}
+        self.reopened = set()
+
+    def transferred(self, side, pcm):
+        now = time.monotonic()
+        self.last_frame[side] = now
+        # 무음 패킷도 도착할 수 있어, 최근 소리와 입출력 동작을 구분해요.
+        if np.std(np.frombuffer(pcm, dtype="<i2")) > 80:
+            self.last_sound[side] = now
+
+    def status(self, connected_at):
+        now = time.monotonic()
+
+        def state(side):
+            if self.mock:
+                return "mock"
+            if side in self.failed or self.changed(side):
+                return "unavailable"
+            if side not in self.last_frame:
+                return "waiting" if now - connected_at < 5 else "missing"
+            if now - self.last_frame[side] > 3:
+                return "missing"
+            if now - self.last_sound.get(side, -10) < 1.5:
+                return "active"
+            return "quiet"
+
+        return {"type": "audio", "source": state("source"), "sink": state("sink")}
+
+    async def recover(self, side, notice):
+        # 실제로 사용하던 USB 장치가 그대로인 경우에만 끊긴 프로세스를 한 번 다시 열어요.
+        if (self.monitor is not None and side in self.last_frame and side not in self.reopened
+                and side not in self.failed and not self.changed(side)
+                and getattr(self.monitor.current, side) == getattr(self.initial, side)):
+            self.reopened.add(side)
+            await self.stop(side)
+            if side not in self.failed and not self.changed(side):
+                return True
+        await self.fail(side, notice)
+        return False
 
     @staticmethod
     async def wait_for_devices(services, stopped):
@@ -289,8 +331,7 @@ class Microphone(AudioStreamTrack):
                 self._discard_read()
                 if self.stopped.is_set():
                     raise MediaStreamError from None
-                self.mock = True
-                await self.audio.fail("source", self.notice)
+                self.mock = not await self.audio.recover("source", self.notice)
         await asyncio.sleep(max(0, self.next_frame - time.monotonic()))
         self.next_frame = max(self.next_frame + 0.02, time.monotonic())
         if self.stopped.is_set() or self.readyState == "ended":
@@ -301,6 +342,7 @@ class Microphone(AudioStreamTrack):
                 await self.audio.fail("source", self.notice)
                 pcm = None
             else:
+                self.audio.transferred("source", pcm)
                 self.log.feed("user", pcm)
         frame = AudioFrame(format="s16", layout="mono", samples=320)
         frame.planes[0].update(pcm if pcm is not None else bytes(640))
@@ -313,11 +355,16 @@ class Microphone(AudioStreamTrack):
 
 async def listen(track, log, notice):
     audio = getattr(log, "audio", None) or CallAudio(log.services)
-    sampler = AudioResampler(format="s16", layout="mono", rate=16000)
+    previous = None
     silent = log.services.mock
     try:
         while True:
             frame = await track.recv()
+            # 마이크나 코덱이 바뀌면 PyAV는 이전 형식의 변환기를 그대로 쓸 수 없어요.
+            signature = frame.format.name, frame.layout.name, frame.sample_rate
+            if signature != previous:
+                sampler = AudioResampler(format="s16", layout="mono", rate=16000)
+                previous = signature
             for part in sampler.resample(frame):
                 pcm = part.to_ndarray().tobytes()
                 log.feed("assistant", pcm)
@@ -326,11 +373,13 @@ async def listen(track, log, notice):
                         process = await audio.open("sink")
                         process.stdin.write(pcm)
                         await asyncio.wait_for(process.stdin.drain(), 5)
+                        audio.transferred("sink", pcm)
                     except (OSError, ServiceError):
-                        silent = True
-                        await audio.fail("sink", notice)
+                        silent = not await audio.recover("sink", notice)
     except MediaStreamError:
         pass
+    except (ValueError, OSError, RuntimeError):
+        await audio.fail("sink", notice)
     finally:
         await audio.stop("sink")
 
@@ -412,6 +461,7 @@ class Remote:
         )
         log = Transcripts(self.services, self.record)
         mic = Microphone(log, self.notice, self.stopped)
+        connected_at = None
         tasks = []
         loop = asyncio.get_running_loop()
         current = asyncio.current_task()
@@ -419,10 +469,12 @@ class Remote:
 
         @pc.on("datachannel")
         def on_channel(channel):
+            nonlocal connected_at
             if channel.label != "guide":
                 channel.close()
                 return
             self.connected = True
+            connected_at = time.monotonic()
             self.guide = channel
             self.notice(log.audio.warning() or f"{with_particle(self.helper_name, '과/와')} 연결됐어요.")
             channel.on("message", lambda raw: self.receive(channel, raw))
@@ -446,7 +498,7 @@ class Remote:
                 self.request, "answer", id=offer["id"], sdp=pc.localDescription.sdp
             )
             start = time.monotonic()
-            last_grid, next_grid = None, start
+            last_grid, last_audio, next_grid = None, None, start
             while not self.stopped.is_set():
                 if pc.connectionState in ("failed", "closed") or (
                     not self.connected and time.monotonic() - start > 22
@@ -456,6 +508,10 @@ class Remote:
                 if self.guide and self.guide.readyState == "open" and time.monotonic() >= next_grid:
                     next_grid = time.monotonic() + 0.45
                     last_grid = self.send_grid(last_grid)
+                    status = log.audio.status(connected_at)
+                    if status != last_audio:
+                        self.guide.send(json.dumps(status))
+                        last_audio = status
                 await asyncio.sleep(0.1)
             self.notice(
                 "연결이 끝났어요. 홈으로 돌아가 주세요."

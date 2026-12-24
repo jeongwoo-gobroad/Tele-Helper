@@ -1,4 +1,3 @@
-import locale
 import os
 import signal
 import sys
@@ -8,6 +7,7 @@ from dotenv import load_dotenv
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QApplication
 
+from .audio_locale import prepare_audio_locale
 from .controller import Controller
 from .display import IdleDimmer
 from .ui import Window
@@ -16,16 +16,12 @@ from .wifi_monitor import WifiMonitor
 from .wifi_saved import SavedWifi, WifiStore
 
 
-def prepare_audio_locale():
-    # Qt 초기화 뒤 PyAV가 FFmpeg의 한국어 오류 메시지를 ASCII로 읽다 멈추는 걸 막아요.
-    if hasattr(locale, "LC_MESSAGES"):
-        locale.setlocale(locale.LC_MESSAGES, "C")
-
-
 def main():
     os.umask(0o077)
     root = Path(__file__).resolve().parents[1]
     load_dotenv(root / ".env", interpolate=False)
+    # 화면 언어와 날짜는 유지하고 라이브러리가 로케일을 다시 읽는 경우도 대비해요.
+    os.environ["LC_MESSAGES"] = "C"
     app = QApplication(sys.argv)
     prepare_audio_locale()
     app.setFont(QFont("Noto Sans CJK KR"))
