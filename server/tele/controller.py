@@ -394,7 +394,7 @@ class Controller(QObject):
             self.lesson_state = "asking"
             self.lesson_deep = deep
         view = None
-        if self.camera:
+        if mode == "assist" and self.camera:
             view = self.camera.snapshot()
             self.camera.mark = None
         # 같은 단계의 버튼 입력만 세요. 새 질문이나 진행, 모델 변경은 새로 시작해요.

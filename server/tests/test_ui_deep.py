@@ -109,6 +109,7 @@ class DeepOptionTest(unittest.TestCase):
         self.reply()
         for selection in ("deep-keep", "deep-enable"):
             self.tap("잘 안돼요")
+            self.tap("send")
             self.assertEqual(self.backend.calls[-1], ("send", {
                 "text": "잘 안돼요", "deep": False, "retry": True,
             }))
@@ -125,6 +126,7 @@ class DeepOptionTest(unittest.TestCase):
             self.assertEqual(self.w.deep.isChecked(), selection == "deep-enable")
         for label, text in (("했어요", "지시한 걸 했어요"), ("모르겠어요", "모르겠어요")):
             self.tap(label)
+            self.tap("send")
             self.assertEqual(self.backend.calls[-1], ("send", {"text": text, "deep": True}))
             self.assertIn(WARNING, self.w.pending.message.text())
             self.reply()

@@ -170,12 +170,11 @@ def run_case(case, view, win, backend, output, index, total, hold, baseline, dee
         win.can_review = True
         win._sync()
     if case.group == "done":
-        control = "했어요"
+        tap("했어요")
     else:
         tap("record")
         tap("record")
         wait_for(lambda: bool(win.transcript))
-        control = "send"
 
     def compare_low(env, payload, on_event, **kwargs):
         # 대조군은 실제 전송 직전에 추론 강도만 바꿔요.
@@ -193,7 +192,7 @@ def run_case(case, view, win, backend, output, index, total, hold, baseline, dee
     with (patch("requests.request", audit.http), patch("tele.services.assistant.stream_response", audit.stream),
           patch.object(backend.services, "ask", ask), patch("tele.services.assistant.CONFIDENCE_FLOOR", floor),
           patch("checks.live_ai.stream_response", compare_low if baseline else stream_response)):
-        tap(control)
+        tap("send")
         wait_for(lambda: any(k in ("error", "reply") for k, _ in events), 390 if deep else 210)
     seconds = round(time.monotonic() - start, 2)
     kind, data = next(x for x in events if x[0] in ("reply", "error"))

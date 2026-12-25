@@ -3,9 +3,9 @@ const url = new URL(location);
 const english = url.searchParams.get('lang') === 'en';
 if (english) {
   document.documentElement.lang = 'en';
-  document.title = 'Tele-Helper 1.5.0 · Remote phone support for families';
+  document.title = 'Tele-Helper 1.5.1 · Remote phone support for families';
   document.querySelector('meta[name="description"]').content =
-    'Get phone help from family or AI. Explore Device and Phone calls, manual camera framing and maps in AI chat in Tele-Helper 1.5.0.';
+    'Get phone help from family or AI. Explore chat scrolling and camera snapshots for phone guidance in Tele-Helper 1.5.1.';
   document.querySelector('meta[property="og:title"]').content = document.title;
   document.querySelector('meta[property="og:description"]').content = document.querySelector('meta[name="description"]').content;
   for (const item of document.querySelectorAll('[data-en]')) item.textContent = item.dataset.en;
@@ -74,7 +74,7 @@ const screens = [
     steps: [
       label('카메라에 보이는 주변도 사진에 담겨요. 화면을 확인한 뒤 하고 싶은 일을 말하세요. AI가 먼저 웹 검색 없이 원본과 격자 사진을 살펴봐요.', 'The picture includes the area around the phone. Check the view, then say what you want to do. AI first examines the original and grid images without a web search.'),
       label('확신도가 기준보다 낮을 때만 웹에서 답을 다시 확인해요. 자료를 기기에서 읽으려면 ‘웹에서 바로보기’를, 휴대폰으로 읽으려면 ‘QR코드 표시하기’를 누르세요.', 'AI checks the answer online only if confidence is below the cutoff. Read a source on the device with ‘웹에서 바로보기’ or on a phone with ‘QR코드 표시하기’.'),
-      label('표시와 안내가 같은 곳을 가리키는지 확인하고 휴대폰에서 눌러요. 다르면 누르지 말고 ‘잘 안돼요’를 골라요.', 'Check that the mark and the instructions agree before tapping your phone. If they differ, choose “잘 안돼요” (It didn’t work).')
+      label('표시와 안내가 같은 곳을 가리키는지 확인하고 휴대폰에서 눌러요. 다르면 누르지 말고 ‘잘 안돼요’를 고르고 ‘보내기’를 눌러요.', 'Check that the mark and the instructions agree before tapping your phone. If they differ, choose “잘 안돼요” (It didn’t work) and tap Send.')
     ],
     related: 'history', action: label('저장한 해결 방법 보기', 'Review the saved steps')
   },
@@ -142,7 +142,7 @@ const screens = [
     title: label('다시 보고 싶은 도움 찾기', 'Revisit a solution'),
     steps: [
       label('날짜와 제목을 보고 지난 통화, 예약 요청, AI 안내나 대화, 외국어 연습을 찾아요.', 'Look up calls, scheduling requests, AI help, chats and language practice by date and topic.'),
-      label('‘휴대전화에서 사진 찾기’처럼 원하는 제목을 누르면 그때 받은 안내를 다시 읽을 수 있어요.', 'Select a title like “Finding photos on my phone” to review the guidance.'),
+      label('제목을 누른 뒤 말풍선을 위아래로 끌어 지난 안내를 읽어 보세요.', 'Choose a title, then drag any message up or down to read the saved conversation.'),
       label('출처는 웹이나 QR코드로 다시 볼 수 있어요. ‘지도 다시 보기’나 장소 이름을 누르면 지도가 열려요.', 'Reopen sources on the web or by QR code. Tap ‘지도 다시 보기’ or a place name to reopen its map.')
     ],
     related: 'chat', action: label('웹 참고 대화 보기', 'Explore web chat')
@@ -310,7 +310,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.5.0';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.5.1';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);

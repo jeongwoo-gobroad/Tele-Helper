@@ -105,7 +105,11 @@ class DeepModelTest(unittest.TestCase):
         payload = self.check_model(True)
         self.assertEqual(payload["input"][0], history[0])
         self.assertEqual(payload["tool_choice"], "required")
-        self.assertEqual(len(payload["input"][-1]["content"]), 3)
+        parts = payload["input"][-1]["content"]
+        self.assertEqual([part["type"] for part in parts], ["input_text", "input_image", "input_image"])
+        for image in parts[1:]:
+            self.assertTrue(image["image_url"].startswith("data:image/jpeg;base64,"))
+        self.assertEqual(payload["input"][:-1], history[:-1])
         instructions = " ".join(payload["instructions"].split())
         self.assertIn("추가 동작을 권하지 마세요", instructions)
         self.assertIn("사진 목록이 보이면 완료", instructions)

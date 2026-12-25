@@ -489,3 +489,4 @@ footer span { margin-right: auto; font-weight: 680 }
 }
 #updates .mode-example img { max-width: 100%; max-height: 15.4rem; border-radius: 10px }
 #updates .text-link { display: inline-block; margin-top: .8rem }
+#updates .feature + h3 { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line) }

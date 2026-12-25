@@ -229,7 +229,10 @@ class WindowTest(unittest.TestCase):
         self.assertIn("AI  ·  B3 칸", self.labels())
         for name, text in [("했어요", "지시한 걸 했어요"), ("잘 안돼요", "잘 안돼요"),
                            ("모르겠어요", "모르겠어요")]:
+            count = len(self.backend.calls)
             self.tap(name)
+            self.assertEqual(len(self.backend.calls), count)
+            self.tap("send")
             expected = {"text": text, "deep": False}
             if name == "잘 안돼요":
                 expected["retry"] = True
@@ -306,6 +309,18 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(card.detail.isVisible())
         self.assertEqual(card.toggle.accessibleName(), "QR코드 접기")
 
+    def drag_button(self, button):
+        self.w.feed.ensureWidgetVisible(button, 0, 0)
+        bar = self.w.feed.verticalScrollBar()
+        before = bar.value()
+        delta = 28 if before > 28 else -28
+        pos = button.rect().center()
+        QTest.mousePress(button, Qt.MouseButton.LeftButton, pos=pos)
+        QTest.mouseMove(button, pos + QPoint(0, delta))
+        QTest.mouseRelease(button, Qt.MouseButton.LeftButton, pos=pos)
+        self.assertEqual(bar.value(), before - delta)
+        bar.setValue(before)
+
     def test_web_sources_stay_folded_until_tapped(self):
         self.backend.changed.emit("settings", {"theme": "dark", "font": 120})
         self.tap("chat")
@@ -321,6 +336,8 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(first.detail.isVisible())
         self.assertFalse(first.started)
         self.assertLess(self.w.feed.verticalScrollBar().value(), first.y())
+        self.drag_button(first.toggle)
+        self.assertFalse(first.started or first.toggle.isChecked())
         self.expand_source(first)
         self.assertFalse(second.detail.isVisible())
         self.assertFalse(second.started)
@@ -367,6 +384,7 @@ class WindowTest(unittest.TestCase):
             if step == 2:
                 self.tap("deep")
                 self.tap("했어요")
+                self.tap("send")
                 self.assertNotIn("웹에서", self.w.pending.message.text())
                 self.assertIn("고성능 모델", self.w.pending.message.text())
                 self.assertFalse(card.toggle.isEnabled())
@@ -556,6 +574,36 @@ class WindowTest(unittest.TestCase):
         self.assertGreaterEqual(top, 0)
         self.assertLessEqual(top + bubble.height(), self.w.feed.viewport().height())
 
+    def test_stream_follows_bottom_pauses_while_reading_and_resumes(self):
+        self.tap("chat")
+        self.record("긴 답변을 들려주세요.")
+        self.tap("send")
+        feed = self.w.feed
+        bar = feed.verticalScrollBar()
+
+        def stream(lines):
+            self.backend.changed.emit("partial", {"text": "긴 문장입니다.\n\n" * lines})
+            QTest.qWait(75)
+
+        for n in (26, 42):
+            stream(n)
+            self.assertGreater(bar.maximum(), 0)
+            self.assertEqual(bar.value(), bar.maximum())
+        bar.setValue(bar.maximum() - 230)
+        reading = bar.value()
+        stream(52)
+        self.assertEqual(bar.value(), reading)
+        bar.setValue(bar.maximum())
+        stream(61)
+        self.assertEqual(bar.value(), bar.maximum())
+        self.backend.changed.emit("partial", {"text": "긴 문장입니다.\n\n" * 70})
+        bar.setValue(reading)
+        QTest.qWait(70)
+        self.assertEqual(bar.value(), reading)
+        self.backend.changed.emit("reply", {"text": "긴 문장입니다.\n\n" * 78})
+        QTest.qWait(70)
+        self.assertEqual(bar.value(), reading)
+
     def test_stream_preserves_manual_scroll_and_clears_incomplete_reply(self):
         self.tap("assist")
         frame = QImage(200, 400, QImage.Format.Format_RGB32)
@@ -571,7 +619,7 @@ class WindowTest(unittest.TestCase):
                 break
             QTest.qWait(20)
         self.assertGreater(bar.value(), 0)
-        self.assertLessEqual(bar.value(), self.w.pending.y())
+        self.assertEqual(bar.value(), bar.maximum())
         bar.setValue(0)
         self.backend.changed.emit("partial", {"text": "사진을 보는 방법입니다. " * 25})
         QTest.qWait(60)
@@ -587,6 +635,8 @@ class WindowTest(unittest.TestCase):
         self.backend.changed.emit("reply", {"text": "오른쪽에 있는 사진을 눌러요.", "cell": "B3"})
         self.assertIn("AI  ·  B3 칸", self.labels())
         self.tap("했어요")
+        self.assertFalse(self.w.wait_timer.isActive())
+        self.tap("send")
         self.assertTrue(self.w.wait_timer.isActive())
         self.tap("home")
         self.assertFalse(self.w.wait_timer.isActive())
@@ -813,6 +863,8 @@ class WindowTest(unittest.TestCase):
         button = self.w.page.findChild(ArticleButton)
         self.assertGreater(button.height(), 80)
         self.assertGreater(self.w.feed.verticalScrollBar().maximum(), 0)
+        self.drag_button(button)
+        self.assertEqual(self.w.step, "list")
         QTest.mouseClick(button, Qt.MouseButton.LeftButton)
         self.assertIn("사진을 먼저 골라요.", self.labels())
         self.assertIn("어디를 눌러요?", self.labels())

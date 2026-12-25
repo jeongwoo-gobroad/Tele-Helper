@@ -1,8 +1,100 @@
-"""A touch-sized scroll bar that widens without reflowing the conversation."""
+"""Drag a conversation directly or scrub it with the wide scroll bar."""
 
-from PyQt6.QtCore import QEvent, QRectF, QSize, Qt, QTimer
+from PyQt6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QEventPoint, QPainter
-from PyQt6.QtWidgets import QScrollBar
+from PyQt6.QtWidgets import QAbstractButton, QApplication, QScrollBar
+
+
+class FeedDrag(QObject):
+    def __init__(self, feed):
+        super().__init__(feed)
+        self.viewport = feed.viewport()
+        self.bar = feed.verticalScrollBar()
+        self.viewport.setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents)
+        self.viewport.installEventFilter(self)
+        self.bar.sliderPressed.connect(self.cancel)
+        self.cancel()
+
+    def watch(self, widget):
+        # 버튼은 마우스 입력을 대화창으로 넘겨주지 않아서 따로 살펴봐요.
+        if isinstance(widget, QAbstractButton):
+            widget.installEventFilter(self)
+        for button in widget.findChildren(QAbstractButton):
+            button.installEventFilter(self)
+
+    def cancel(self):
+        self.pointer = self.button = None
+        self.dragging = False
+
+    def _button_at(self, pos):
+        child = self.viewport.childAt(self.viewport.mapFromGlobal(pos.toPoint()))
+        while child and child != self.viewport:
+            if isinstance(child, QAbstractButton) and child.isEnabled():
+                return child
+            child = child.parentWidget()
+        return None
+
+    def _start(self, pointer, pos):
+        self.pointer = pointer
+        self.origin = pos
+        self.value = self.bar.value()
+        self.dragging = False
+        self.button = self._button_at(pos)
+
+    def _move(self, pos):
+        # 말풍선도 함께 움직이므로 손가락의 화면 좌표로 거리를 재요.
+        dy = round(self.origin.y() - pos.y())
+        if not self.dragging and abs(dy) >= QApplication.startDragDistance():
+            self.dragging = True
+            self.parent()._detach()
+        if self.dragging:
+            self.bar.setValue(self.value + dy)
+            if self.bar.value() != self.value + dy:
+                self.origin, self.value = pos, self.bar.value()
+
+    def eventFilter(self, source, event):
+        kind = event.type()
+        if kind in (QEvent.Type.TouchCancel, QEvent.Type.Hide, QEvent.Type.UngrabMouse,
+                    QEvent.Type.WindowDeactivate):
+            if source is self.viewport or source is self.button:
+                self.cancel()
+        elif kind == QEvent.Type.TouchBegin:
+            point = event.points()[0]
+            self._start(point.id(), point.globalPosition())
+            event.accept()
+            return True
+        elif kind in (QEvent.Type.TouchUpdate, QEvent.Type.TouchEnd):
+            for point in event.points():
+                if point.id() != self.pointer:
+                    continue
+                pos = point.globalPosition()
+                self._move(pos)
+                if point.state() == QEventPoint.State.Released:
+                    button = self._button_at(pos)
+                    tap = button and button is self.button and not self.dragging
+                    self.cancel()
+                    if tap:
+                        button.click()
+                    break
+            if kind == QEvent.Type.TouchEnd:
+                self.cancel()
+            event.accept()
+            return True
+        elif kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick):
+            if event.button() == Qt.MouseButton.LeftButton:
+                self._start("mouse", event.globalPosition())
+                return source is self.viewport
+        elif self.pointer == "mouse" and kind in (QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease):
+            if kind == QEvent.Type.MouseButtonRelease and event.button() != Qt.MouseButton.LeftButton:
+                return False
+            self._move(event.globalPosition())
+            handled = self.dragging or source is self.viewport
+            if self.dragging and isinstance(source, QAbstractButton):
+                source.setDown(False)
+            if kind == QEvent.Type.MouseButtonRelease:
+                self.cancel()
+            return handled
+        return False
 
 
 class TouchScrollBar(QScrollBar):

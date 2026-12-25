@@ -188,21 +188,27 @@ class AssistFrameTests(unittest.TestCase):
         self.wait_for(lambda: self.window.transcript)
         self.tap("send")
 
-    def test_full_frame_question_and_each_progress_button_use_a_fresh_image_pair(self):
+    def test_only_send_captures_one_frame_for_both_images(self):
         self.assertTrue(self.window.phone_visible and self.controller.camera_full_frame)
         self.assertIn("전체 화면", self.window.position_hint.text())
-        with patch.object(self.services, "ask", wraps=self.services.ask) as ask:
+        with patch.object(self.services, "ask", wraps=self.services.ask) as ask, \
+                patch.object(self.camera, "snapshot", wraps=self.camera.snapshot) as snapshot:
             steps = (("send", "사진을 보고 싶어요."), ("했어요", "지시한 걸 했어요"),
                      ("잘 안돼요", "잘 안돼요"), ("모르겠어요", "모르겠어요"))
             for index, (button, expected) in enumerate(steps, 1):
                 with self.subTest(button=button):
+                    if button != "send":
+                        self.tap(button)
+                        self.assertEqual(ask.call_count, index - 1)
+                        self.assertEqual(snapshot.call_count, index - 1)
                     self.publish(np.full_like(FRAME, 30 * index))
-                    view = self.camera.snapshot()
+                    view = self.camera.view
                     pair = guidance_images(view.phone, view.original)
                     if button == "send":
                         self.question()
                     else:
-                        self.tap(button)
+                        self.tap("send")
+                    self.assertEqual(snapshot.call_count, index)
                     self.wait_for(lambda: not self.window.busy)
                     self.assertEqual(ask.call_count, index)
                     args, options = ask.call_args
@@ -215,6 +221,20 @@ class AssistFrameTests(unittest.TestCase):
                     self.assertEqual(reply["role"], "assistant")
                     mark = cell_mark(reply["cell"], pair["grid"], view.bounds)
                     self.assertEqual(self.camera.mark, dict(mark, color=reply["color"], opacity=reply["opacity"]))
+
+    def test_progress_cancel_and_deep_toggle_never_capture_or_ask(self):
+        self.question()
+        self.wait_for(lambda: not self.window.busy)
+        with patch.object(self.camera, "snapshot") as snapshot, patch.object(self.services, "ask") as ask:
+            self.tap("잘 안돼요")
+            self.tap("deep")
+            self.publish(PORTRAIT)
+            self.tap("record")
+            self.assertFalse(self.window.recording or self.window.transcript)
+            self.assertFalse(self.window.submit.isVisible())
+            self.assertEqual(self.controller.retries, 0)
+            snapshot.assert_not_called()
+            ask.assert_not_called()
 
     def test_delayed_ai_marker_is_discarded_after_a_sensor_size_change(self):
         started, resume = threading.Event(), threading.Event()

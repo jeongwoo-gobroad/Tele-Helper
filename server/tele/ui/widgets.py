@@ -9,13 +9,13 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QAbstractButton, QCheckBox, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
-    QScroller, QSizePolicy, QVBoxLayout, QWidget,
+    QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from ..markdown import MarkdownLabel
 from .icons import icon
 from .ruby import RubyLabel
-from .scroll import TouchScrollBar
+from .scroll import FeedDrag, TouchScrollBar
 
 INK = "ink"
 SUBTLE = "subtle"
@@ -381,7 +381,6 @@ class Feed(QScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBar(TouchScrollBar(style))
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        QScroller.grabGesture(self.viewport(), QScroller.ScrollerGestureType.TouchGesture)
         body = QWidget()
         body.setObjectName("feed")
         self.items = column(body, gap=p(14))
@@ -389,42 +388,53 @@ class Feed(QScrollArea):
         self.setWidget(body)
         self.jump = QTimer(self)
         self.target = None
-        self.anchor = 0
+        self.at_bottom = True
         self.jump.setSingleShot(True)
         self.jump.timeout.connect(self._reveal)
         self.verticalScrollBar().actionTriggered.connect(self._detach)
         self.verticalScrollBar().sliderPressed.connect(self._detach)
-        scroller = QScroller.scroller(self.viewport())
-        self.verticalScrollBar().sliderPressed.connect(scroller.stop)
-        scroller.stateChanged.connect(self._scroll_state)
+        self.verticalScrollBar().valueChanged.connect(self._position_changed)
+        self.verticalScrollBar().rangeChanged.connect(self._schedule)
+        self.drag = FeedDrag(self)
 
-    def _scroll_state(self, state):
-        if state == QScroller.State.Dragging:
+    def _position_changed(self, value):
+        self.at_bottom = value == self.verticalScrollBar().maximum()
+        if not self.at_bottom:
             self._detach()
 
     def _detach(self):
+        self.at_bottom = False
         self.target = None
         self.jump.stop()
 
+    def _schedule(self):
+        if self.target and not self.jump.isActive():
+            self.jump.start(20)
+
     def _reveal(self):
         bar = self.verticalScrollBar()
-        # 긴 답변이 오면 첫 문장부터 보인다. 아래의 출처가 본문을 밀어내지 않게 한다.
-        if self.target and self.target.isVisible():
-            bar.setValue(min(self.target.y(), bar.maximum()))
-            self.anchor = bar.value()
+        if not self.target or not self.target.isVisible() or bar.isSliderDown() or self.drag.dragging:
+            return
+        # 마지막에 붙는 출처 카드가 짧은 안내를 화면 밖으로 밀지 않게 해요.
+        end = self.target.geometry().bottom() + 1
+        bar.setValue(min(bar.maximum(), end - self.viewport().height()))
 
     def append(self, widget, scroll=True):
         self.items.addWidget(widget)
+        self.drag.watch(widget)
         if scroll:
+            # 직접 보낸 새 질문은 보여 주되 이후의 본문 갱신은 읽던 위치를 존중해요.
             self.target = widget
-            self.jump.start(20)
+            self._schedule()
 
     def follow(self, widget):
-        # 답변의 첫 줄까지만 따라가고 손으로 옮긴 위치는 유지한다.
+        # 줄이 늘어나기 전에 바닥이었는지 봐요. 읽던 곳으로 올라가면 예약한 이동도 취소해요.
         bar = self.verticalScrollBar()
-        # 줄바꿈으로 최댓값이 달라져도 마지막으로 자동 이동한 위치라면 계속 따라가요.
-        if self.target is widget and not self.jump.isActive() and bar.value() == self.anchor:
-            self.jump.start(20)
+        if bar.isSliderDown() or self.drag.dragging:
+            return
+        if self.at_bottom or bar.value() == bar.maximum():
+            self.target = widget
+            self._schedule()
 
     def discard(self, widget):
         if getattr(self, "target", None) is widget:

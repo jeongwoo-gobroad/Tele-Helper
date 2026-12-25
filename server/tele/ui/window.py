@@ -243,6 +243,7 @@ class Window(QWidget):
         self.step = ""
         self.wifi_pane = None
         self.transcript = ""
+        self.progress_choice = None
         self.preview = None
         self.status = None
         self.record = None
@@ -527,8 +528,8 @@ class Window(QWidget):
         self.feed.setMinimumHeight(self.p(170))
         self.body.addWidget(self.feed, 3)
         if self.mode == "assist":
-            self._bubble("안내", "질문하거나 진행 버튼을 누르면 설정한 카메라 화면을 AI에게 보내요. "
-                         "휴대전화 주변도 보여요. 표시가 다르면 ‘잘 안돼요’를 눌러 주세요." if self.assist_search else
+            self._bubble("안내", "‘보내기’를 누른 순간의 사진만 AI에게 보내요. "
+                         "휴대전화 주변의 개인 정보도 가려 주세요." if self.assist_search else
                          "연습용 답변이 나와요. 화면에 표시된 칸을 찾아보세요.")
         elif self.mode == "chat":
             self._bubble("안내", "‘웹 참고’를 누르면 인터넷에서 찾아봐요. 오늘 날씨는 알아서 검색해요. "
@@ -539,8 +540,8 @@ class Window(QWidget):
             progress = row(gap=self.p(12))
             for label, message in (("했어요", "지시한 걸 했어요"), ("잘 안돼요", "잘 안돼요"),
                                    ("모르겠어요", "모르겠어요")):
-                send = partial(self._send, message, retry=label == "잘 안돼요")
-                button = t.button(label, send, width=205, size=27, name=label)
+                select = partial(self._select_progress, message)
+                button = t.button(label, select, width=205, size=27, name=label)
                 self.controls.append(button)
                 progress.addWidget(button, 1)
             self.body.addLayout(progress)
@@ -757,6 +758,7 @@ class Window(QWidget):
                                   size=26, name=f"map-place-{n}")
                 button.setAccessibleName(f"{place} 지도 보기")
                 bubble.layout().addWidget(button)
+                self.feed.drag.watch(button)
         add_sources(self.theme, self.feed, data.get("sources", []))
         return queries
 
@@ -783,7 +785,21 @@ class Window(QWidget):
         self.submit.hide()
         self.body.addWidget(self.submit)
 
+    def _select_progress(self, message):
+        if self.busy or self.recording or self.transcript:
+            return
+        self.progress_choice = self.transcript = message
+        self.draft = self._bubble("보내기를 누르면 지금 화면을 찍어요", message, own=True)
+        self._sync()
+
     def _toggle(self):
+        if self.progress_choice:
+            self.feed.discard(self.draft)
+            self.progress_choice = None
+            self.transcript = ""
+            self._message("")
+            self._sync()
+            return
         self.recording = not self.recording
         if self.recording:
             if self.transcript and self.mode != "reserve":
@@ -798,7 +814,7 @@ class Window(QWidget):
 
     def _accept(self):
         if self.transcript:
-            self._send(self.transcript)
+            self._send(self.transcript, retry=self.progress_choice == "잘 안돼요")
 
     def _send(self, text, *, retry=False):
         if self.busy or self.recording or self.step in ("reviewing", "reviewed"):
@@ -810,6 +826,7 @@ class Window(QWidget):
             self.feed.discard(self.draft)
         self._bubble("나", text, own=True)
         self.transcript = ""
+        self.progress_choice = None
         data = {"text": text, "deep": self.deep.isChecked()}
         if retry:
             data["retry"] = True
@@ -853,7 +870,9 @@ class Window(QWidget):
             self.web_reference.setEnabled(not self.busy)
         if self.deep:
             self.deep.setEnabled(not self.busy and not suggesting)
-        if self.recording:
+        if self.progress_choice:
+            caption, glyph = "선택 취소", "back"
+        elif self.recording:
             caption, glyph = "말하기 끝내기", "stop"
         else:
             caption, glyph = "다시 말하기" if pending else "눌러서 말하기", "record"

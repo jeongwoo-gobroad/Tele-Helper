@@ -1,10 +1,16 @@
-# Tele Helper 1.5.0
+# Tele Helper 1.5.1
 
 [한국어](README.ko.md) · [Project page](https://jeongwoo-gobroad.github.io/Tele-Helper/) · [Helper sign-in](https://tele-helper.xoild.chatgpt.site/) · [3D assembly](https://tele-advisor.xoild.chatgpt.site/)
 
 Tele Helper lets an older adult ask a family member or AI for help with a smartphone. A Raspberry Pi shows a close-up of the phone in the rear dock. The helper highlights a spot on the image. The person at the device reaches in from the side and taps their own phone. No phone-side agent or OS control permission is needed.
 
 <img alt="Tele-Advisor Astra desktop enclosure, CAD rendering" src="docs/assets/astra.png" width="650">
+
+## Drag to read in 1.5.1
+
+Drag any message down for earlier turns or up for later ones. At the bottom, streaming replies scroll as they grow. Scroll up to pause and return to the bottom to resume.
+
+In AI phone guidance, choose a progress message and tap **보내기** (Send). Only Send captures the current still frame for the original and grid JPEGs. **선택 취소** cancels without capturing or requesting guidance. Chat and language practice do not send camera images.
 
 ## Two family support modes in 1.5.0
 
@@ -75,13 +81,13 @@ Text appears as it arrives. Once the answer is final, **음성으로 합성 중�
 
 AI guidance can shade a grid cell with a border or draw a translucent circle centered on a grid intersection. The AI selects a color and opacity for the mark. Check the label or icon under the mark before tapping the actual phone. When no tap is needed, the AI can answer without a mark. During a family call, the helper controls the pointer and grid manually. [How AI marks work](docs/services.md#ai-지원의-위치-표시)
 
-GPT‑6 Luna uses medium reasoning for phone guidance and low reasoning for chat, language practice and reviews. An automatic lesson opener without web search uses `none`. [See the effort comparison](docs/benchmarks/effort.md). Select **깊은 사고** in any of these modes to use GPT‑6.2 Sol at high effort. This can take longer and cost more. Two consecutive **잘 안돼요** taps on one step prompt the user to opt in for the next request. Accepting does not resend the previous question. The threshold is adjustable from one to ten. Set it to zero to turn off suggestions.
+GPT‑6 Luna uses medium reasoning for phone guidance and low reasoning for chat, language practice and reviews. An automatic lesson opener without web search uses `none`. [See the effort comparison](docs/benchmarks/effort.md). Select **깊은 사고** in any of these modes to use GPT‑6.2 Sol at high effort. This can take longer and cost more. Two consecutive **잘 안돼요** submissions on one step prompt the user to opt in for the next request. Accepting does not resend the previous question. The threshold is adjustable from one to ten. Set it to zero to turn off suggestions.
 
 In AI chat, check **웹 참고** beside the microphone to require a search with sources. Even when unchecked, the app requests a search for time-sensitive questions such as tomorrow’s weather, current exchange rates and shopping comparisons. The model can also search when needed for other questions. Shopping comparisons include quantities, shipping and membership conditions when available. Prices appear after the product source check. Verify any final price on the merchant’s page.
 
 For local questions, the place you name takes priority. A follow-up can use the place named earlier. If neither supplies a location, the app can use `TELE_DEFAULT_REGION` from the Pi’s private `~/tele/.env`. Enter only a city or district because the name can be sent to the AI and used in web searches. Restart the app after editing the file. The separate sunrise and sunset settings use `TELE_LATITUDE` and `TELE_LONGITUDE`.
 
-Chat replies show Markdown headings, emphasis, lists, quotes and code as they arrive and when you reopen them in history. Speech reads the finished reply without the formatting symbols. For [long conversations](docs/ui.md#긴-대화-읽기), hold the bar on the right for about half a second, then drag the wider blue handle up or down. Once you scroll, the rest of the reply can arrive without moving you to the bottom.
+Chat replies show Markdown headings, emphasis, lists, quotes and code as they arrive and when you reopen them in history. Speech reads the finished reply without the formatting symbols. For [long conversations](docs/ui.md#긴-대화-읽기), hold the bar on the right for about half a second, then drag the wider blue handle up or down. While you read earlier messages, incoming text leaves your position unchanged.
 
 For English or Japanese, **학습** offers eight situations with a Korean meaning below each phrase. In **실제 회화**, pick a language and difficulty, then talk about anything. The AI follows your lead in that language. The Pi shows hiragana above Japanese kanji using the local MeCab and IPADIC packages installed by `deploy/dependencies.sh`. Stored text and speech use the original wording. Both modes search only when you check **웹 참고**. After at least one exchange, tap **회화 끝내고 한국어 리뷰 보기** to finish the conversation, hear feedback in Korean and try a new phrase with its translation. The [review](docs/services.md#외국어-학습과-실제-회화) uses the transcript, so it cannot assess pronunciation.
 

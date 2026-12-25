@@ -1,4 +1,4 @@
-# Tele Helper web client 1.5.0
+# Tele Helper web client 1.5.1
 
 The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/). The app uses the Sites Vinext starter with a Worker API and one D1 table. React and Lucide provide the desktop interface. The public repository includes a portable manifest without the production project ID or secrets.
 
