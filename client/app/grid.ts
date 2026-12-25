@@ -39,7 +39,7 @@ export function rowCount({ w, h }: Region, columns: number) {
   const cell = Math.round(w * 480) / columns;
   const height = Math.round(960 * h);
   const low = Math.max(1, Math.floor(height / cell));
-  return Math.abs(height / low - cell) <= Math.abs(height / (low + 1) - cell) ? low : low + 1;
+  return Math.min(24, Math.abs(height / low - cell) <= Math.abs(height / (low + 1) - cell) ? low : low + 1);
 }
 
 export function boxAt(area: Region, columns: number, x: number, y: number): Region | null {

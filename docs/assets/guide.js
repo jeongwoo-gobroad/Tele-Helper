@@ -3,9 +3,9 @@ const url = new URL(location);
 const english = url.searchParams.get('lang') === 'en';
 if (english) {
   document.documentElement.lang = 'en';
-  document.title = 'Tele-Helper 1.4.0 · Remote phone support for families';
+  document.title = 'Tele-Helper 1.5.0 · Remote phone support for families';
   document.querySelector('meta[name="description"]').content =
-    'Get phone help from family or AI. Explore the full camera view, two-way calls and maps in AI chat in Tele-Helper 1.4.0.';
+    'Get phone help from family or AI. Explore Device and Phone calls, manual camera framing and maps in AI chat in Tele-Helper 1.5.0.';
   document.querySelector('meta[property="og:title"]').content = document.title;
   document.querySelector('meta[property="og:description"]').content = document.querySelector('meta[name="description"]').content;
   for (const item of document.querySelectorAll('[data-en]')) item.textContent = item.dataset.en;
@@ -53,7 +53,7 @@ const screens = [
     id: 'remote', icon: 'headset', name: label('가족한테 지원받기', 'Family support'),
     title: label('“사진은 어디에서 봐?”', '“Where are my photos?”'),
     steps: [
-      label('통화 중에는 카메라 전체 화면을 공유해요. 휴대폰과 주변의 개인 정보를 가린 뒤 ‘동의하고 연결하기’를 누르세요.', 'The call shares the full camera view throughout. Cover private details on and around the phone before tapping ‘동의하고 연결하기’ to share.'),
+      label('휴대폰과 주변의 개인 정보를 가린 뒤 ‘폰 관리’를 눌러요. 이 기기의 메뉴나 이력을 함께 보려면 ‘기기 관리’를 골라요.', 'Cover private details and choose Phone to share the camera. Choose Device to review menus or history together.'),
       label('가족이 사진 앱에 빨간 테두리를 쳤어요. 아래 메모를 읽고 휴대폰에서 분홍색 사진 그림을 눌러요.', 'Your helper marks Photos in red. Read the note, then tap the pink icon on your phone.'),
       label('‘공유 끝내기’나 홈을 누르면 공유가 끝나요. 통화 요약은 지원 이력에서 다시 볼 수 있어요.', 'End sharing or tap Home to stop. Revisit the call summary in History.')
     ],
@@ -152,7 +152,7 @@ const screens = [
     title: label('장치와 화면 설정 바꾸기', 'Adjust devices and display settings'),
     steps: [
       label('‘디버깅’을 끄고 와이파이 옆 헤드셋을 누르면 소리를 조절할 수 있어요. 녹색이면 이어폰과 마이크가 모두 연결됐어요. 빨간 사선이 보이면 설정에서 어느 쪽이 빠졌는지 확인하세요.', 'Turn off Debugging and tap the headset beside Wi-Fi to adjust volume. Green means both the earpiece and microphone are connected. If you see a red slash, check which one is missing in Settings.'),
-      label('화면 모드와 글자 크기, 소리와 마이크 증폭을 바꿔요. 자동 모드는 대구의 일출과 일몰을 따라요. 기본 5분 뒤 어두워진 화면은 처음 누르면 밝아져요. 0분을 고르면 계속 밝게 유지돼요.', 'Set the theme, text size, volume and microphone gain. Auto follows sunrise and sunset in Daegu. By default, the screen dims after five idle minutes. Tap once to wake it or choose 0 to disable dimming.'),
+      label('‘카메라’에서 가장자리를 자르고 각도를 맞춰요. 글자 크기와 소리도 바꿀 수 있어요. 자동 모드는 대구의 일출과 일몰을 따라요. 기본 5분 뒤 어두워진 화면은 처음 누르면 밝아져요. 0분을 고르면 계속 밝게 유지돼요.', 'Open Camera to crop and rotate. Adjust text size and sound in Settings. Auto follows sunrise and sunset in Daegu. By default, the screen dims after five idle minutes. Tap once to wake it or choose 0 to disable dimming.'),
       label('AI 지원에서 ‘잘 안돼요’로 몇 번 연속 답하면 ‘깊은 사고’를 제안할지 정해요. 기본은 2회예요. 1~10회로 바꾸거나 0회로 제안만 끌 수 있어요.', 'Choose how many times in a row you answer “It didn’t work” before phone help offers Deep thinking. Choose 1–10 replies (default 2), or 0 to turn off suggestions.')
     ],
     related: 'voice', action: label('AI 목소리 설정 열기', 'Explore voice settings'),
@@ -310,7 +310,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.4.0';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.5.0';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);

@@ -80,9 +80,12 @@ class VolumeSlider(QSlider):
         pad = self.theme.px(28)
         return pad, max(1, self.width() - 2 * pad)
 
-    def _move(self, event):
+    def move_to(self, x):
         start, span = self._track()
-        self.setValue(round(100 * (event.position().x() - start) / span))
+        self.setValue(self.minimum() + round((self.maximum() - self.minimum()) * (x - start) / span))
+
+    def _move(self, event):
+        self.move_to(event.position().x())
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -106,7 +109,7 @@ class VolumeSlider(QSlider):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         start, span = self._track()
         center = self.height() / 2
-        end = start + self.value() * span / 100
+        end = start + (self.value() - self.minimum()) * span / (self.maximum() - self.minimum())
         for x, ink in ((start + span, "track"), (end, BLUE)):
             pen = QPen(QColor(colors[ink]), p(18))
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)

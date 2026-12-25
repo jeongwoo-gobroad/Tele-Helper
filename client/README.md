@@ -1,22 +1,26 @@
-# Tele Helper web client 1.4.0
+# Tele Helper web client 1.5.0
 
 The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/). The app uses the Sites Vinext starter with a Worker API and one D1 table. React and Lucide provide the desktop interface. The public repository includes a portable manifest without the production project ID or secrets.
 
 **소유자용 SSH 관리**는 [컴퓨터 등록과 접속 안내](maintenance/README.md)를 따르세요. 이 기능을 직접 활성화하면 등록한 컴퓨터에서 부모님의 통화나 화면 공유 없이 기기를 관리할 수 있습니다. 관리 도구는 카메라와 마이크를 사용하지 않으며 기기의 기존 SSH 로그인 정책이 적용됩니다.
 
-## 브라우저에서 지원하기
+## 기기 관리
+
+기기에서 **가족한테 지원받기 → 기기 관리**로 음성 통화를 시작합니다. 웹에서 로그인한 뒤 **연결하기 → 기기 조작 요청**을 누르세요. 기기에서 **이번 통화만 허용**을 누르면 앱 화면이 열립니다. 화면에서 설정을 누르거나 이력 목록과 상세 내용을 읽을 수 있습니다. 마우스 휠이나 아래의 이동 버튼으로 긴 이력을 넘기세요. 카메라 설정을 열면 미리보기가 보이고 주변까지 범위를 넓힐 수 있습니다. 비밀번호, 전원, 디버깅, 외부 링크, 예약 발송과 새 AI 요청은 차단합니다. 웹의 **조작 끝내기**나 기기의 **조작 중지**로 통화를 유지하면서 앱 공유만 끝낼 수 있습니다. 통화 전체를 마치려면 **연결 종료**를 누르세요.
+
+## 폰 관리
 
 부모님 화면의 ‘가족’ 자리에는 기기의 [표시 이름](../docs/services.md#가족-이름-설정)이 나옵니다. 헬퍼 웹에서 이 값을 설정할 필요는 없습니다.
 
-1. 부모님이 이어폰을 연결하고 카메라에 비칠 사적인 물건을 치운 뒤 **가족한테 지원받기 → 동의하고 연결하기**를 누릅니다. 비밀번호나 인증번호를 입력하기 전에 공유를 끝냅니다.
+1. 부모님이 이어폰을 연결하고 카메라에 비칠 사적인 물건을 치운 뒤 **가족한테 지원받기 → 폰 관리**를 누릅니다. 비밀번호나 인증번호를 입력하기 전에 공유를 끝냅니다.
 2. 헬퍼는 PC나 Mac의 브라우저에서 위 HTTPS 주소를 확인하고 로그인합니다. **연결하기**를 누른 뒤 마이크 사용을 허용하면 양방향으로 대화할 수 있습니다. 권한을 바로 허용하지 않아도 화면과 부모님 소리는 받을 수 있습니다.
 3. **직접 연결됨** 또는 **중계 연결됨**을 확인합니다. **가리키기**로 위치를 짚거나 **칸 표시**를 선택해 원하는 칸을 누릅니다. **자동**은 화면의 복잡도에 따라 열 수를 고릅니다. 열 수를 직접 선택해도 행 수는 현재 영상 영역의 비율에 맞춰 달라집니다. 화면을 실제로 누르는 사람은 부모님입니다.
 4. 메모를 입력하고 **메모 보내기**를 누릅니다. **전달됨**은 기기가 메모를 받았다는 뜻입니다. 부모님의 열람 여부는 별도로 확인하세요. 기기에는 가장 최근 메모가 표시됩니다.
 5. 브라우저의 **연결 종료**, 부모님 기기의 **공유 끝내기** 또는 **홈**으로 통화를 끝냅니다. 다시 연결할 때는 기기에서 새로 동의합니다. 공용 PC에서는 **로그아웃**까지 마칩니다.
 
-### 카메라 전체 화면
+### 카메라 범위
 
-1.4.0부터 통화하는 동안 카메라 전체 화면이 보입니다. 부모님이 손으로 휴대전화를 가려도 영상이 확대되거나 돌아가지 않습니다. **공유 전에 휴대전화 주변의 사적인 물건을 치워 주세요.** 위치 표시는 영상의 같은 자리에 남습니다. 휴대전화를 옮기면 다시 짚어 주세요.
+폰 관리에서 기기의 **설정 → 카메라**에 저장한 범위와 회전이 적용됩니다. 기본은 전체 화면입니다. 부모님이 손으로 휴대전화를 가려도 영상이 확대되거나 돌아가지 않습니다. **공유 전에 휴대전화 주변의 사적인 물건을 치워 주세요.** 위치 표시는 영상의 같은 자리에 남습니다. 휴대전화를 옮기면 다시 짚어 주세요.
 
 ### 통화 중 소리 확인하기
 
@@ -61,6 +65,12 @@ The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/)
 
 ## Guide channel and phone geometry
 
+### Device control
+
+Device calls have audio and an ordered `guide` channel. They have no camera track. The web helper sends `device-request` and waits for a local grant. The Pi sends `type: "device"` with a state (offline, idle, pending or active) and monotonic version. Only active packets include a base64 JPEG of the restricted Qt view. The browser sends `device-tap` with the displayed version and normalized x and y in [0, 1), or `device-scroll` with that version and direction −1 or 1 for history. The Pi accepts only current, allowlisted actions. History is read-only. The camera editor alone opens a preview. A pending request expires after 30 seconds. Idle control expires after 180 seconds. Either peer can revoke access, including via `device-stop`. Disconnect invalidates the grant. End the call and choose the other mode on the Pi to switch.
+
+### Phone annotations
+
 The browser creates one ordered WebRTC data channel named `guide`. Both peers use the full 480×960 video frame as the coordinate system, with the origin at the upper left. The horizontal values `x,w` are fractions of the frame width and `y,h` are fractions of its height. An annotation describes a location on the image and never injects an input event into the phone.
 
 |Direction|Payload|Effect|
@@ -72,7 +82,7 @@ The browser creates one ordered WebRTC data channel named `guide`. Both peers us
 |Browser → Pi|`note` with a nonempty `text`|Deliver up to 140 characters to the device.|
 |Pi → browser|Literal string `note-ok`|Acknowledge a note in send order. The browser marks it delivered only if the draft revision still matches.|
 
-The Pi checks for geometry changes about twice per second. The browser waits for valid geometry before accepting marks. Current devices send the full oriented camera frame with `fullFrame: true`. This includes portrait and landscape frames. Automatic mode uses 2, 4 or 8 columns according to scene detail. Both peers compare the two neighboring integer row counts and choose the one that makes cells closest to square. The browser rejects out-of-frame rectangles and still accepts earlier phone crops with a height-to-width ratio of 1 to 3.
+The Pi checks for geometry changes about twice per second. The browser waits for valid geometry before accepting marks. Current devices send the oriented frame after any saved crop and rotation with `fullFrame: true`. This includes portrait and landscape frames. Automatic mode uses 2, 4 or 8 columns according to scene detail. Both peers compare the two neighboring integer row counts and choose the one that makes cells closest to square, capped at 24 rows. The browser rejects out-of-frame rectangles and still accepts earlier phone crops with a height-to-width ratio of 1 to 3.
 
 The Pi increments `revision` when the camera frame dimensions change. Both peers clear old marks at that point. An obscured phone or a change in grid density leaves the existing marks in place. The browser echoes the current revision on pointer, box and clear messages. The Pi ignores marks from a previous revision. For compatibility, the browser omits this field when an earlier Pi supplies no revision. The Pi also sends a reset before updated geometry so earlier browsers discard the old mark.
 

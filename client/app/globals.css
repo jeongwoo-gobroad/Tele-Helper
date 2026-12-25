@@ -601,6 +601,35 @@ aside section {
   color: #c4d5ee;
   text-align: center;
 }
+.device-screen {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: max(380px, calc(100dvh - 318px));
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  outline: 1px solid #7295c9;
+  box-shadow: 0 8px 28px #02081755;
+}
+.device-control {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+.device-control button {
+  color: #153860;
+  padding: 0 12px;
+  font-size: 1rem;
+}
+.device-control button.primary {
+  color: white;
+}
 .feed {
   position: relative;
   width: min(100%, max(250px, calc((100dvh - 259px) * 0.5)));

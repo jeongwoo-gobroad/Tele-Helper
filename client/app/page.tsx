@@ -7,6 +7,7 @@ import { initialAudio, openCallAudio, type Signal } from "./call-audio";
 import { deviceAudioHint, readDeviceAudio } from "./device-audio";
 import { boxAt, fallback, markForFrame, readGeometry, rowCount, sameFrame } from "./grid";
 import { Maintenance } from "./maintenance";
+import { deviceTap, readDevice, type DeviceState } from "./device-control";
 import {
   Check,
   ChevronDown,
@@ -195,8 +196,8 @@ function SignIn({ done }: { done: (session: Session) => void }) {
               <ChevronDown size={17} />
             </summary>
             <p>
-              부모님이 기기에서 ‘지원받기’를 눌러 화면 공유를 시작하면, 로그인 후 ‘연결하기’를
-              누르세요. 대화는 지원 이력 작성을 위해 전사될 수 있습니다.
+              부모님이 ‘지원받기’에서 기기 관리나 폰 관리를 고르면 로그인 후 ‘연결하기’를
+              누르세요. 기기 조작에는 별도 허용이 필요합니다. 대화는 이력 작성을 위해 전사될 수 있습니다.
             </p>
           </details>
           <a
@@ -228,9 +229,11 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
   const [phase, setPhase] = useState<"idle" | "calling" | "live">("idle");
   const [recovering, setRecovering] = useState(false);
   const stopWatching = useRef<(() => void) | null>(null);
-  const [hint, say] = useState("부모님 기기에서 화면 공유를 먼저 시작해 주세요.");
+  const [hint, say] = useState("부모님 기기에서 기기 관리나 폰 관리를 선택해 주세요.");
   const [sound, setSound] = useState(initialAudio);
   const [deviceAudio, setDeviceAudio] = useState<ReturnType<typeof readDeviceAudio>>();
+  const [control, setControl] = useState<DeviceState>();
+  const operating = control?.state === "active";
   const [tool, select] = useState<"point" | "box">("point");
   const [grid, resize] = useState(0),
     [note, write] = useState(""),
@@ -285,6 +288,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
     draw(null);
     currentArea.current = null;
     setArea(null);
+    setControl(undefined);
     say(message);
     setSound(initialAudio);
     setDeviceAudio(undefined);
@@ -331,6 +335,11 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
       if (!active() || typeof e.data !== "string") return;
       // 기본 데이터 채널은 전송 순서대로 확인 메시지를 돌려줘요.
       if (e.data === "note-ok") return confirm(sentRevisions.current.shift() === revision.current);
+      const panel = readDevice(e.data);
+      if (panel) {
+        setControl((old) => old && old.version > panel.version ? old : panel);
+        return;
+      }
       const device = readDeviceAudio(e.data);
       if (device) return setDeviceAudio(device);
       const geometry = readGeometry(e.data);
@@ -339,7 +348,11 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
       currentArea.current = geometry;
       setArea(geometry);
     };
-    stopWatching.current = watchConnection(pc, setRecovering, () => {
+    stopWatching.current = watchConnection(pc, (lost) => {
+      if (!active()) return;
+      setRecovering(lost);
+      if (lost && dc.readyState === "open") dc.send(JSON.stringify({ type: "device-stop" }));
+    }, () => {
       if (active()) close("연결이 끊겼습니다. 인터넷을 확인하고 부모님 기기에서 공유를 다시 시작해 주세요.");
     });
     try {
@@ -409,6 +422,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
     return true;
   }
   function sendMark(payload: Mark | { type: "clear" }) {
+    if (operating) return false;
     // 화면을 바꾸는 도중 이전 영상에 찍은 표시는 보내지 않아요.
     return area && sameFrame(area, currentArea.current) && send(markForFrame(area, payload));
   }
@@ -456,15 +470,41 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
         <section className="stage">
           <div className="stageTitle">
             <span>
-              <Video />
-              휴대전화 화면
+              {control ? <Smartphone /> : <Video />}
+              {control ? "기기 관리" : guiding && area ? "폰 관리" : "원격 지원"}
             </span>
             <b className={guiding ? "live" : ""}>
               {recovering ? "연결 확인 중" : live ? (relay ? "중계 연결됨" : "직접 연결됨") : calling ? "연결 중" : "대기 중"}
             </b>
           </div>
           <div className="viewport">
-            <div className="feed" onPointerDown={point} style={{ display: guiding ? "block" : "none" }}>
+            {guiding && control?.state === "active" && (
+              <img
+                key={control.version}
+                className="device-screen"
+                alt="부모님 Phone Helper 앱 화면"
+                src={control.image}
+                draggable={false}
+                onPointerDown={(e) => {
+                  if (e.button !== 0 || !e.isPrimary || !e.currentTarget.complete) return;
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const tap = deviceTap(control.version, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+                  if (tap) send(tap);
+                }}
+                onWheel={(e) => {
+                  if (e.deltaY) send({ type: "device-scroll", version: control.version, direction: Math.sign(e.deltaY) });
+                }}
+              />
+            )}
+            {guiding && control && !operating && (
+              <div className="empty">
+                <Smartphone size={68} />
+                <h2>{control.state === "pending" ? "허용을 기다리고 있습니다" : "Phone Helper 기기 관리"}</h2>
+                <p>통화 중 부모님이 허용하면 메뉴, 설정과 지원 이력을 함께 볼 수 있습니다.</p>
+                <p>카메라 미리보기는 카메라 설정에서만 열립니다.</p>
+              </div>
+            )}
+            <div className="feed" onPointerDown={point} style={{ display: guiding && !control ? "block" : "none" }}>
               <video ref={video} muted autoPlay playsInline />
               {tool === "box" && area && (
                 <div
@@ -499,8 +539,23 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
             )}
           </div>
           <audio ref={audio} playsInline />
-          {guiding && <p>{!area ? "화면을 확인하고 있어요." :
-            area.fullFrame ? "카메라 화면 전체를 보며 표시할 수 있습니다." : hint}</p>}
+          {guiding && control && control.state !== "offline" && (
+            <div className="device-control">
+              {operating && <>
+                <button onClick={() => send({ type: "device-scroll", direction: -1, version: control.version })}>이력 위로</button>
+                <button onClick={() => send({ type: "device-scroll", direction: 1, version: control.version })}>이력 아래로</button>
+              </>}
+              <button className={control.state === "idle" ? "primary" : ""}
+                onClick={() => send({ type: control.state === "idle" ? "device-request" : "device-stop" })}>
+                <Smartphone />
+                {operating ? "조작 끝내기" : control.state === "pending" ? "요청 취소" : "기기 조작 요청"}
+              </button>
+            </div>
+          )}
+          {guiding && <p>{operating ? "앱 메뉴와 설정을 누를 수 있습니다. 3분간 조작하지 않으면 권한이 끝납니다."
+            : control?.state === "pending" ? "부모님 기기에서 허용을 기다리고 있어요."
+            : control ? "폰 관리로 바꾸려면 통화를 끝내고 기기에서 폰 관리를 선택하세요."
+            : !area ? "화면을 확인하고 있어요." : area.fullFrame ? "카메라 화면을 보며 표시할 수 있습니다." : hint}</p>}
         </section>
         <aside>
           <section>
@@ -641,7 +696,11 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
               </div>
             )}
           </section>
-          <section>
+          {control ? <section>
+            <h3>{operating ? "기기 조작 중" : "기기 조작 안내"}</h3>
+            <p>설정에서 카메라 범위와 회전, 소리와 글자 크기를 맞출 수 있습니다. 지원 이력은 휠이나 화면 아래 버튼으로 넘기세요.</p>
+            <p>비밀번호, 전원, 녹음, 예약 발송은 잠겨 있습니다. 조작을 끝내도 음성 통화는 이어집니다.</p>
+          </section> : <section>
             <h3>화면 안내</h3>
             <div className="row">
               <button aria-pressed={tool === "point"} onClick={() => select("point")}>
@@ -674,7 +733,7 @@ function Desk({ token, loginId, logout }: Session & { logout: () => void }) {
               <X />
               표시 지우기
             </button>
-          </section>
+          </section>}
           <section>
             <h3>중요한 메모</h3>
             <textarea

@@ -6,9 +6,12 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .framing import Framing
+
 VOICES = ("marin", "cedar", "alloy", "coral", "ash", "sage")
 LOCAL_VOICES = ("seoyeon", "minjun", "jihoon")
 DEFAULTS = {
+    "framing": Framing(),
     "debugging": None,
     "font": 100, "volume": 70, "gain": 100, "theme": "light", "idle_minutes": 5,
     "tts_engine": "local", "ai_speed": 100, "ai_volume": 100, "ai_voice": "seoyeon", "deep_after": 2,
@@ -36,6 +39,8 @@ class Store:
             """)
             # 이전 기기의 소리·글자 설정과 대화 이력은 그대로 둔다.
             columns = {row[1] for row in db.execute("PRAGMA table_info(settings)")}
+            if "framing" not in columns:
+                db.execute("ALTER TABLE settings ADD COLUMN framing TEXT")
             if "theme" not in columns:
                 db.execute("ALTER TABLE settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'light'")
             if "idle_minutes" not in columns:
@@ -69,10 +74,11 @@ class Store:
 
     def _stored(self):
         data = self.run(
-            "SELECT font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,local_voice,tts_engine,deep_after,debugging "
+            "SELECT font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,local_voice,tts_engine,deep_after,debugging,framing "
             "FROM settings WHERE id=1"
         )
         values = data[0] if data else dict(DEFAULTS, ai_voice=None, local_voice=None)
+        values["framing"] = Framing.read(values["framing"]) or Framing()
         if values["tts_engine"] != "openai":
             values["tts_engine"] = "local"
         if values["debugging"] is not None:
@@ -94,6 +100,8 @@ class Store:
 
     def update(self, data):
         values = self._stored()
+        if framing := Framing.read(data.get("framing")):
+            values["framing"] = framing
         if type(data.get("debugging")) is bool:
             values["debugging"] = data["debugging"]
         if data.get("theme") in ("light", "dark", "auto"):
@@ -111,11 +119,12 @@ class Store:
                     values[key] = (values[key] + 5) // 10 * 10
         self.run(
             "INSERT OR REPLACE INTO settings "
-            "(id,font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,local_voice,tts_engine,deep_after,debugging)"
-            " VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "(id,font,volume,gain,theme,idle_minutes,ai_speed,ai_volume,ai_voice,local_voice,tts_engine,deep_after,debugging,framing)"
+            " VALUES (1,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             values["font"], values["volume"], values["gain"],
             values["theme"], values["idle_minutes"], values["ai_speed"], values["ai_volume"],
             values["ai_voice"], values["local_voice"], values["tts_engine"], values["deep_after"], values["debugging"],
+            json.dumps(values["framing"]),
         )
         return self.preferences()
 

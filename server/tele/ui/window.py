@@ -82,6 +82,7 @@ class Window(QWidget):
         self.speech_timer.setInterval(380)
         self.speech_timer.timeout.connect(self._animate_speech)
         self.browser_panel = None
+        self.shared = None
         self.mode = "home"
         self.active = False
         self.page = None
@@ -224,6 +225,10 @@ class Window(QWidget):
         self.body.addLayout(grid, 1)
 
     def _leave(self):
+        if self.shared:
+            self.shared.close()
+            self.shared = None
+        self._end_edit()
         self._close_browser()
         self.speech_timer.stop()
         self.speech_labels.clear()
@@ -261,6 +266,9 @@ class Window(QWidget):
             self._close_volume()
         elif self.source_card:
             self._close_source()
+        elif self.step == "camera":
+            self._end_edit()
+            self._settings()
         elif self.step == "wifi":
             self.wifi_pane.back()
         elif self.step == "ai_voice":
@@ -289,13 +297,7 @@ class Window(QWidget):
         self._leave()
         self.mode = mode
         if mode == "remote":
-            self._confirm(
-                f"{with_particle(self.helper_name, '과/와')} 연결할까요?",
-                f"카메라 전체 화면과 목소리가 {self.helper_name}에게 전달돼요. "
-                "대화는 AI가 요약해 이력에 남겨요.\n\n휴대전화와 주변의 개인 정보, 비밀번호나 인증번호는 가려 주세요. "
-                "아래 홈을 누르면 공유가 끝나요.",
-                "동의하고 연결하기", self._connect,
-            )
+            self._support_options()
             return
         if mode == "shutdown":
             self._confirm(
@@ -346,17 +348,53 @@ class Window(QWidget):
         self.position_hint.hide()
         self.body.addWidget(self.position_hint)
 
-    def _connect(self):
-        self._shell(self._menu_title("remote"), "카메라 화면과 소리를 공유해요.")
+    def _support_options(self):
+        self._shell(self._menu_title("remote"))
+        t, p = self.theme, self.p
+        self.body.addStretch()
+        title = f"{with_particle(self.helper_name, '과/와')} 연결할까요?"
+        self.body.addWidget(t.label(title, 36, INK, True, CENTER))
+        self.body.addWidget(t.label("버튼을 누르면 음성 통화에 동의하고 연결해요.\nAI가 대화를 요약해 이력에 남겨요.", 24, SUBTLE, align=CENTER))
+        for name, label, icon, explanation, callback in (
+            ("device-manage", "기기 관리", "settings",
+             "이 기기의 메뉴와 설정을 함께 봐요. 조작과 이력 보기는 통화 중 따로 허용해요.",
+             partial(self._connect, True)),
+            ("confirm", "폰 관리", "camera",
+             f"카메라 화면이 {self.helper_name}에게 전달돼요. 휴대전화와 주변의 비밀번호 등 개인 정보는 가려 주세요.",
+             self._connect),
+        ):
+            card = t.panel()
+            body = column(card, p(18), p(12))
+            body.addWidget(t.label(explanation, 25, INK))
+            body.addWidget(t.button(label, callback, tone="primary", image=icon, name=name, height=92))
+            self.body.addWidget(card)
+        self.body.addStretch()
+        self.body.addWidget(t.button("취소", self._home, name="cancel"))
+
+    def _connect(self, device=False):
+        self._shell(self._menu_title("remote"), "기기 관리  ·  음성 통화 중에 조작을 허용할 수 있어요."
+                    if device else "폰 관리  ·  카메라 화면과 소리를 공유해요.")
         self._status("연결을 준비하고 있어요")
-        self._phone(4)
+        if device:
+            self.body.addWidget(self.theme.glyph("settings", 90, BLUE), 0, CENTER)
+        else:
+            self._phone(4)
         self.notes = Feed(self.theme)
         self.notes.setMinimumHeight(self.p(135))
         self.body.addWidget(self.notes, 1)
         self._note(f"{with_particle(self.helper_name, '이/가')} 남긴 메모가 여기에 보여요.")
         self.body.addWidget(self.theme.button("공유 끝내기", self._home, tone="danger",
                                               image="stop", name="disconnect"))
-        self._activate()
+        if device:
+            self.active = True
+            self.backend.action("enter", {"mode": "remote", "device": True})
+        else:
+            self._activate()
+        remote = getattr(self.backend, "remote", None)
+        if device and remote and getattr(remote, "device", None):
+            from .shared import SharedSession
+
+            self.shared = SharedSession(self, remote.device)
 
     def _note(self, text):
         if self.notes.items.count():
@@ -489,7 +527,7 @@ class Window(QWidget):
         self.feed.setMinimumHeight(self.p(170))
         self.body.addWidget(self.feed, 3)
         if self.mode == "assist":
-            self._bubble("안내", "질문하거나 진행 버튼을 누르면 카메라 전체 화면을 AI에게 보내요. "
+            self._bubble("안내", "질문하거나 진행 버튼을 누르면 설정한 카메라 화면을 AI에게 보내요. "
                          "휴대전화 주변도 보여요. 표시가 다르면 ‘잘 안돼요’를 눌러 주세요." if self.assist_search else
                          "연습용 답변이 나와요. 화면에 표시된 칸을 찾아보세요.")
         elif self.mode == "chat":
@@ -832,7 +870,9 @@ class Window(QWidget):
         if not self.active or not self.preview:
             return
         self.phone_visible = isinstance(image, QImage) and not image.isNull()
-        hint = "카메라 전체 화면이에요. 주변도 함께 보여요." if self.phone_visible else ""
+        cropped = any(self.prefs["framing"])
+        hint = ("설정한 화면이에요. 주변도 확인해 주세요." if cropped else
+                "카메라 전체 화면이에요. 주변도 함께 보여요.") if self.phone_visible and self.step != "camera" else ""
         if hint != self.position_hint.text():
             self.position_hint.setText(hint)
             self.position_hint.setVisible(bool(hint))
@@ -969,12 +1009,39 @@ class Window(QWidget):
         self._show_values()
         self.body.addStretch()
         actions = row(gap=p(14))
+        actions.addWidget(t.button("카메라", self._camera_settings, tone="soft",
+                                   name="camera", image="camera", width=149, size=25), 10)
         actions.addWidget(t.button("와이파이", self._wifi_settings, tone="soft",
-                                   name="wifi", image="wifi", width=214, size=26), 10)
-        actions.addWidget(t.button("AI 목소리 설정", self._voice_settings, tone="soft",
-                                   name="ai-voice", image="voice", width=266, size=26), 13)
+                                   name="wifi", width=145, size=25), 9)
+        actions.addWidget(t.button("AI 목소리", self._voice_settings, tone="soft",
+                                   name="ai-voice", image="voice", width=190, size=25), 12)
         actions.addWidget(t.button("완료", self._home, tone="primary", name="done"), 7)
         self.body.addLayout(actions)
+
+    def _camera_settings(self):
+        from .camera import FramingEditor
+
+        self.step = "camera"
+        self._shell("카메라 범위와 회전", "각 가장자리에서 잘라낼 양을 정하세요. 뒤로 가면 취소돼요.")
+        self._phone(1)
+        self._status("저장하면 AI 지원과 가족 통화에 함께 적용돼요.")
+        self.editor = FramingEditor(self.theme, self.prefs["framing"],
+                                    lambda f: self.backend.action("camera-preview", {"framing": f}),
+                                    self._save_frame)
+        self.body.addWidget(self.editor)
+        self.backend.action("camera-open", {})
+
+    def _save_frame(self, framing):
+        self.backend.action("settings", {"framing": framing})
+        if self.prefs["framing"] == framing:
+            self._back()
+
+    def _end_edit(self):
+        if getattr(self, "step", "") == "camera":
+            self.editor.refresh.stop()
+            self.backend.action("camera-close", {})
+            self.preview = None
+            self.step = ""
 
     def _device_note(self):
         if getattr(self.backend, "offline", False):
@@ -1246,7 +1313,7 @@ class Window(QWidget):
             self.theme.font_percent = self.prefs["font"]
             self._apply_theme(korean_time())
             if self.mode == "settings":
-                if self.step == "wifi":
+                if self.step in ("wifi", "camera"):
                     return
                 if self.step == "ai_voice":
                     if changed & {"tts_engine", "ai_voice", "font"}:

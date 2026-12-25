@@ -22,6 +22,7 @@ from aiortc.mediastreams import MediaStreamError
 from av import AudioFrame, AudioResampler, VideoFrame
 
 from .audio_locale import prepare_audio_locale
+from .device_control import DeviceControl
 from .helper import helper_name, with_particle
 from .services import ServiceError
 from .services.usb_audio import audio_command
@@ -38,6 +39,20 @@ def parse_command(raw):
     if not isinstance(cmd, dict):
         return None
     kind = cmd.get("type")
+    if kind in ("device-request", "device-stop") and len(cmd) == 1:
+        return cmd
+    if kind == "device-scroll":
+        if (set(cmd) == {"type", "version", "direction"} and type(cmd["version"]) is int
+                and 0 < cmd["version"] < 2**53 and type(cmd["direction"]) is int
+                and cmd["direction"] in (-1, 1)):
+            return cmd
+        return None
+    if kind == "device-tap":
+        if (set(cmd) == {"type", "version", "x", "y"} and type(cmd["version"]) is int
+                and 0 < cmd["version"] < 2**53
+                and all(type(cmd[k]) in (int, float) and 0 <= cmd[k] < 1 for k in ("x", "y"))):
+            return cmd
+        return None
     version = {}
     if "revision" in cmd and kind in ("point", "box", "clear"):
         if type(cmd["revision"]) is not int or not 0 <= cmd["revision"] < 2**53:
@@ -397,6 +412,7 @@ class Remote:
         self.interrupt = None
         self.connected = False
         self.guide = None
+        self.device = DeviceControl() if camera is None else None
         self.guide_revision = None
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
@@ -424,11 +440,14 @@ class Remote:
         if not command or self.stopped.is_set():
             return
         kind = command["type"]
-        if kind == "note":
+        if kind.startswith("device-"):
+            if self.device and channel is self.guide:
+                self.device.receive(command)
+        elif kind == "note":
             self.note(command["text"])
             self.record(time.time(), "assistant", "메모 · " + command["text"])
             channel.send("note-ok")
-        else:
+        elif self.camera is not None:
             revision = command.pop("revision", self.guide_revision)
             if revision is not None and revision == self.guide_revision:
                 self.camera.apply_mark(None if kind == "clear" else command, revision)
@@ -467,10 +486,15 @@ class Remote:
         current = asyncio.current_task()
         self.interrupt = lambda: loop.call_soon_threadsafe(current.cancel)
 
+        @pc.on("connectionstatechange")
+        def connection_changed():
+            if self.device and pc.connectionState != "connected":
+                self.device.connected(False)
+
         @pc.on("datachannel")
         def on_channel(channel):
             nonlocal connected_at
-            if channel.label != "guide":
+            if channel.label != "guide" or self.guide is not None:
                 channel.close()
                 return
             self.connected = True
@@ -478,7 +502,12 @@ class Remote:
             self.guide = channel
             self.notice(log.audio.warning() or f"{with_particle(self.helper_name, '과/와')} 연결됐어요.")
             channel.on("message", lambda raw: self.receive(channel, raw))
-            channel.on("close", self.stopped.set)
+
+            @channel.on("close")
+            def closed():
+                if self.device:
+                    self.device.connected(False)
+                self.stopped.set()
 
         @pc.on("track")
         def on_track(track):
@@ -489,7 +518,8 @@ class Remote:
             await pc.setRemoteDescription(
                 RTCSessionDescription(sdp=offer["sdp"], type="offer")
             )
-            pc.addTrack(Screen(self.camera))
+            if self.camera is not None:
+                pc.addTrack(Screen(self.camera))
             pc.addTrack(mic)
             await pc.setLocalDescription(await pc.createAnswer())
             if self.stopped.is_set():
@@ -505,9 +535,13 @@ class Remote:
                 ):
                     break
                 await log.audio.check(self.notice)
+                if self.device and self.guide and self.guide.readyState == "open":
+                    self.device.connected(pc.connectionState == "connected")
+                    await self.device.transmit(self.guide)
                 if self.guide and self.guide.readyState == "open" and time.monotonic() >= next_grid:
                     next_grid = time.monotonic() + 0.45
-                    last_grid = self.send_grid(last_grid)
+                    if self.camera is not None:
+                        last_grid = self.send_grid(last_grid)
                     status = log.audio.status(connected_at)
                     if status != last_audio:
                         self.guide.send(json.dumps(status))
@@ -522,6 +556,8 @@ class Remote:
             pass
         finally:
             self.interrupt = None
+            if self.device:
+                self.device.connected(False)
             self.stopped.set()
             mic.stop()
             for task in tasks:
@@ -529,7 +565,8 @@ class Remote:
             await log.audio.stop("source")
             await asyncio.gather(*tasks, return_exceptions=True)
             await pc.close()
-            self.camera.close()
+            if self.camera is not None:
+                self.camera.close()
             await log.finish()
 
     def wait_offer(self):
@@ -570,13 +607,16 @@ class Remote:
         except Exception:  # noqa: BLE001 - 통화 경계에서 오류에 담긴 연결 정보를 감춰요.
             self.notice("연결이 끊겼어요. 홈에서 다시 시작해 주세요.")
         finally:
-            self.camera.close()
+            if self.camera is not None:
+                self.camera.close()
             self.finish(
                 [message for _, message in sorted(self.events, key=lambda e: e[0])],
                 self.connected,
             )
 
     def close(self):
+        if self.device:
+            self.device.connected(False)
         self.stopped.set()
         interrupt = self.interrupt
         if interrupt:

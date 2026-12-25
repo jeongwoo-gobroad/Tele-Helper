@@ -8,12 +8,13 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtGui import QImage
 
 from .helper import helper_name, with_particle
+from .framing import Framing
 from .markdown import ChatDocument
 from .services import Services, ServiceError
 from .services import lesson
 from .services.usb_audio import alsa_duplex_present
 from .store import Store
-from .vision import Camera, WIDTH, HEIGHT, annotated, guidance_images, guidance_mark
+from .vision import Camera, annotated, guidance_images, guidance_mark
 
 logger = logging.getLogger(__name__)
 
@@ -151,16 +152,20 @@ class Controller(QObject):
     def _preview(self):
         if not self.camera:
             return
-        frame = self.camera.latest
-        if frame is None:
+        view = self.camera.view
+        if view is None:
             self.frame.emit(None)
             return
-        frame = annotated(frame, self.camera.mark)
-        self.frame.emit(
-            QImage(
-                frame.data, WIDTH, HEIGHT, frame.strides[0], QImage.Format.Format_BGR888
-            ).copy()
-        )
+        # 편집할 때는 바깥 여백을 빼서 가로로 돌린 화면도 크게 보여 줘요.
+        if self._editing_camera():
+            frame = view.phone.copy()
+        else:
+            frame = annotated(view.frame, self.camera.mark)
+        height, width = frame.shape[:2]
+        self.frame.emit(QImage(frame.data, width, height, frame.strides[0], QImage.Format.Format_BGR888).copy())
+
+    def _editing_camera(self):
+        return self.mode == "settings" or (self.mode == "remote" and getattr(self.remote, "device", None) is not None)
 
     def _run(self, event, fn, pool=None):
         generation = self.generation
@@ -326,7 +331,7 @@ class Controller(QObject):
 
         self.work.submit(summarize)
 
-    def _enter(self, mode):
+    def _enter(self, mode, device=False):
         self.mode = mode
         self.retries = 0
         self.suggested_deep = False
@@ -338,19 +343,19 @@ class Controller(QObject):
 
         if mode == "history":
             self._refresh_history()
-        if mode in ("assist", "remote"):
-            self.camera = Camera(self.mock_camera, lambda msg: emit("notice", msg))
+        if mode == "assist" or (mode == "remote" and not device):
+            self.camera = Camera(self.mock_camera, lambda msg: emit("notice", msg), self.preferences["framing"])
             self.timer.start()
-            if mode == "remote":
-                from .remote import Remote
+        if mode == "remote":
+            from .remote import Remote
 
-                self.remote = Remote(
-                    self.camera,
-                    self.services,
-                    lambda msg: emit("status", msg),
-                    lambda msg: emit("note", msg),
-                    lambda msgs, connected: self._store("remote", msgs, connected),
-                )
+            self.remote = Remote(
+                None if device else self.camera,
+                self.services,
+                lambda msg: emit("status", msg),
+                lambda msg: emit("note", msg),
+                lambda msgs, connected: self._store("remote", msgs, connected),
+            )
 
     def _leave(self):
         self.generation += 1
@@ -501,7 +506,7 @@ class Controller(QObject):
         data = data or {}
         try:
             if name == "enter":
-                self._enter(data["mode"])
+                self._enter(data["mode"], data.get("device") is True)
             elif name == "leave":
                 self._leave()
             elif name == "learn" and self.mode == "learn":
@@ -557,6 +562,20 @@ class Controller(QObject):
                 samples = {"ja": "こんにちは。一緒に日本語で話しましょう。",
                            "en": "Hello! Let's practice English together."}
                 self._speak(samples.get(data.get("language"), "안녕하세요. 이 목소리로 안내해 드릴게요."), sample=True)
+            elif name == "camera-open" and self._editing_camera() and not self.camera:
+                generation = self.generation
+                self.camera = Camera(self.mock_camera,
+                                     lambda msg: self.queued.emit(generation, "notice", {"text": msg}),
+                                     self.preferences["framing"])
+                self.timer.start()
+            elif name == "camera-preview" and self._editing_camera() and self.camera:
+                if framing := Framing.read(data.get("framing")):
+                    self.camera.configure(framing)
+            elif name == "camera-close" and self.camera:
+                if self._editing_camera():
+                    self.timer.stop()
+                    self.camera.close()
+                    self.camera = None
             elif name == "settings":
                 before = self.preferences
                 if "debugging" in data:
@@ -570,6 +589,8 @@ class Controller(QObject):
                         (self.sample_job and not self.sample_job.done())):
                     return
                 self.preferences = self.db.update(data)
+                if "framing" in data and self.camera:
+                    self.camera.configure(self.preferences["framing"])
                 if before["debugging"] != self.preferences["debugging"]:
                     self._configure_devices()
                 elif before["tts_engine"] != self.preferences["tts_engine"]:

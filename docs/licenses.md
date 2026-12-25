@@ -73,6 +73,7 @@ QR 표시에는 [python-qrcode](https://github.com/lincolnloop/python-qrcode/blo
 ## 웹 도우미와 소개 페이지
 
 - 웹 도우미의 [Vinext](https://github.com/cloudflare/vinext/blob/main/LICENSE) 1.0.0-beta.5, [React와 React DOM](https://github.com/facebook/react/blob/main/LICENSE) 19.2.6, [Next.js](https://github.com/vercel/next.js/blob/canary/license.md) 16.3.4는 MIT입니다. [Drizzle ORM](https://github.com/drizzle-team/drizzle-orm/blob/main/LICENSE) 0.45.2는 Apache-2.0입니다.
+- 기기의 메뉴와 버튼, 소개 페이지도 웹과 동일한 Lucide 도안을 사용합니다. `node client/export-icons.mjs`로 Qt용 SVG 요소와 [라이선스 원문](../server/tele/ui/LICENSE.lucide)을 함께 복사합니다. 실행 시 외부 아이콘 서버에 접속하지 않습니다.
 - [Lucide React](https://github.com/lucide-icons/lucide/blob/main/LICENSE) 1.31.0의 라이선스 파일에는 ISC와 Feather 유래 아이콘에 대한 MIT 고지가 모두 있습니다. 아래에 설치본의 두 고지를 보존했습니다.
 - 검사한 Sites 빌드의 npm 잠금 파일은 프로젝트 루트 외 893개 항목을 담고 있습니다. 직접 의존성의 라이선스 필드는 MIT, ISC, Apache-2.0 또는 MIT와 Apache-2.0 중 선택입니다. 잠금 파일에는 개발 도구와 다른 플랫폼용 선택 패키지도 포함됩니다. 예를 들어 sharp의 libvips는 LGPL, caniuse-lite의 데이터는 CC-BY-4.0입니다. 전체 설치 폴더를 배포할 때는 이런 부품도 별도로 검토해야 합니다.
 - 소개 페이지의 SVG와 Qt 앱의 아이콘은 직접 그렸습니다. [Astra의 조립도](hardware.md)는 사용자 제공 모델의 형상과 렌더링을 사용합니다. 소개 페이지의 WebGL 뷰어는 자체 구현이며 기존 조립 사이트의 Three.js 코드는 포함하지 않습니다. 별도 설계 자료의 재배포 권한은 해당 권리자에게 확인하세요.

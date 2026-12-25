@@ -77,6 +77,7 @@ _TRACKING = re.compile(
 )
 _STRING = {"type": "string"}
 _GRIDS = {(cols, rows) for cols in (2, 4, 8) for rows in range(cols, 3 * cols + 1)}
+_FRAMED_GRIDS = {(cols, rows) for cols in (2, 4, 8) for rows in range(1, 25)}
 
 
 def _schema(**properties):
@@ -447,8 +448,8 @@ def ask(env, mode: str, messages: list[dict], *, image: bytes | None = None, ove
     shopping = False
     live = False
     if mode == "assist":
-        landscape = full_frame and grid in {(2, 1), (4, 2), (4, 3), (8, 4), (8, 5), (8, 6), (8, 7)}
-        if (not image or (grid not in _GRIDS and not landscape)
+        framed = full_frame and grid in _FRAMED_GRIDS
+        if (not image or (grid not in _GRIDS and not framed)
                 or (not offline and (not overlay or image == overlay))):
             raise ServiceError("휴대전화 화면이 잘 보이도록 가운데에 놓아 주세요.")
         columns, rows = grid
@@ -472,7 +473,7 @@ def ask(env, mode: str, messages: list[dict], *, image: bytes | None = None, ove
                 {"type": "input_image", "image_url": "data:image/jpeg;base64," + data, "detail": "high"}
             )
         prompt = f"""
-마크다운은 쓰지 마세요. 첫 번째 사진은 카메라 전체 화면이고 두 번째 사진은 같은 순간, 같은 영역의 격자
+마크다운은 쓰지 마세요. 첫 번째 사진은 기기에서 정한 카메라 전체 화면이고 두 번째 사진은 같은 순간, 같은 영역의 격자
 사진입니다. 손으로 화면을 가렸다면 보이지 않는 부분을 짐작하지 마세요.
 글자와 아이콘은 반드시 첫 번째 사진에서 읽고 위치만 두 번째 사진과
 대조하세요. 한 화면에 같은 글자나 모양이 여러 개라면 주변 항목과도 대조하세요.

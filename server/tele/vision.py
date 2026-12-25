@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 
 from .guidance import COLORS, VERTICES
+from .framing import Framing
 from .services import ServiceError
 
 MODEL = Path(__file__).resolve().parents[1] / "models/yolo9_t.onnx"
@@ -185,7 +186,7 @@ def grid_shape(frame):
     target = h * cols / w
     low = max(1, int(target))
     rows = min((low, low + 1), key=lambda n: abs(h / n - w / cols))
-    return cols, rows
+    return cols, min(rows, 24)
 
 
 def guidance_images(frame, original=None):
@@ -360,7 +361,12 @@ class PhoneTracker:
 
 
 class Camera:
-    def __init__(self, mock, error):
+    def __init__(self, mock, error, framing=Framing()):
+        self.framing = framing
+        self._revision = 0
+        self._shape = None
+        self._changed = threading.Event()
+        self._mock_running = mock
         self.mock = mock
         self.error = error
         self.view = None
@@ -375,17 +381,30 @@ class Camera:
         view = self.view
         return view.frame if view is not None else None
 
-    def _publish(self, frame):
-        view = phone_view(frame)
+    def configure(self, framing):
         with self._lock:
-            if self.closed.is_set():
+            if self.framing != framing:
+                self.framing = framing
+                self._revision += 1
+                self.mark = self.view = None
+                self._changed.set()
+                if self.mock and not self._mock_running and not self.closed.is_set():
+                    self._mock_running = True
+                    self.thread = threading.Thread(target=self._run, daemon=True)
+                    self.thread.start()
+
+    def _publish(self, frame):
+        with self._lock:
+            revision, framing = self._revision, self.framing
+        view = phone_view(framing.apply(frame))
+        with self._lock:
+            if self.closed.is_set() or revision != self._revision:
                 return
-            revision = self.view.revision if self.view is not None else 0
-            # 손이 지나가도 좌표는 고정하고 영상 크기가 바뀔 때만 표시를 지워요.
-            if self.view is not None and self.view.original.shape != frame.shape:
-                revision += 1
+            if self._shape is not None and self._shape != frame.shape:
+                self._revision += 1
                 self.mark = None
-            self.view = view._replace(revision=revision)
+            self._shape = frame.shape
+            self.view = view._replace(revision=self._revision)
 
     def apply_mark(self, mark, revision):
         with self._lock:
@@ -403,7 +422,13 @@ class Camera:
         try:
             if self.mock:
                 frame, _ = mock_camera()
-                self._publish(frame)
+                while not self.closed.is_set():
+                    self._changed.clear()
+                    self._publish(frame)
+                    with self._lock:
+                        if not self._changed.is_set():
+                            self._mock_running = False
+                            return
                 return
             from libcamera import controls
             from picamera2 import Picamera2
