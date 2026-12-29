@@ -54,6 +54,7 @@ class Controller(QObject):
         self.offline = self.services.env.get("TELE_OFFLINE") == "1"
         self.mode = ""
         self.generation = 0
+        self.power_job = None
         self.messages = []
         self.lesson = {}
         self.lesson_state = "ready"
@@ -502,6 +503,27 @@ class Controller(QObject):
 
         self._run("reserved", send)
 
+    def _power(self, action):
+        if self.services.env.get("TELE_ALLOW_SHUTDOWN") != "1":
+            raise ServiceError("이 기기에서는 전원을 끄거나 다시 시작할 수 없어요.")
+        if self.power_job and not self.power_job.done():
+            return
+        generation = self.generation
+        verb = {"shutdown": "poweroff", "reboot": "reboot"}[action]
+
+        def run():
+            # 작업을 기다리다 전원 화면을 나갔다면 실행하지 않아요.
+            if generation != self.generation:
+                return
+            try:
+                subprocess.run(["sudo", "-n", "/usr/bin/systemctl", verb], check=True, timeout=8)
+            except (subprocess.SubprocessError, OSError):
+                raise ServiceError(f"전원 설정을 확인해 주세요. {self.helper_name}에게 도움을 요청해 보세요.") from None
+
+        text = "전원을 끄고 있어요." if action == "shutdown" else "다시 시작하고 있어요."
+        self.changed.emit("status", {"text": text, "busy": True})
+        self.power_job = self._run("status", run)
+
     def action(self, name, data=None):
         data = data or {}
         try:
@@ -604,14 +626,8 @@ class Controller(QObject):
                     else:
                         values = self.preferences.copy()
                         self._run("volume", lambda: audio_settings(values), self.audio)
-            elif name == "shutdown":
-                if self.services.env.get("TELE_ALLOW_SHUTDOWN") != "1":
-                    raise ServiceError("시험 모드에서는 전원이 꺼지지 않아요.")
-                subprocess.run(
-                    ["sudo", "-n", "/usr/bin/systemctl", "poweroff"],
-                    check=True,
-                    timeout=8,
-                )
+            elif self.mode == "shutdown" and name in ("shutdown", "reboot"):
+                self._power(name)
         except ServiceError as e:
             self.changed.emit("error", {"text": str(e)})
         except Exception as exc:

@@ -335,7 +335,7 @@ class DeviceTests(unittest.TestCase):
         self.assertIn("다시 보내지", self.events[-1][1]["text"])
 
     @patch("tele.controller.subprocess.run")
-    def test_power_requires_second_touch(self, power):
+    def test_power_requires_local_choice_and_confirmation(self, power):
         self.api.env["TELE_ALLOW_SHUTDOWN"] = "1"
         window = Window(self.ctrl, QSize(720, 1280))
         self.addCleanup(window.close)
@@ -353,22 +353,70 @@ class DeviceTests(unittest.TestCase):
             power.assert_not_called()
             tap(exit_button)
             power.assert_not_called()
-        tap("shutdown")
-        power.assert_not_called()
-        tap("confirm")
-        power.assert_called_once_with(
-            ["sudo", "-n", "/usr/bin/systemctl", "poweroff"], check=True, timeout=8
-        )
-
-    def test_shutdown_only_if_allowed(self):
-        with patch("tele.controller.subprocess.run") as power:
-            self.ctrl.action("shutdown")
+        for choice in ("poweroff", "reboot"):
+            tap("shutdown")
+            tap(choice)
+            tap("back")
+            tap(choice)
+            tap("cancel")
+            tap("shutdown")
+            tap(choice)
+            tap("home")
             power.assert_not_called()
-            self.api.env["TELE_ALLOW_SHUTDOWN"] = "1"
-            self.ctrl.action("shutdown")
+            tap("shutdown")
+            tap(choice)
+            power.assert_not_called()
+            tap("confirm")
+            self.ctrl.power_job.result(timeout=2)
+            self.assertFalse(window.page.findChild(QAbstractButton, "confirm").isEnabled())
             power.assert_called_once_with(
-                ["sudo", "-n", "/usr/bin/systemctl", "poweroff"], check=True, timeout=8
+                ["sudo", "-n", "/usr/bin/systemctl", choice], check=True, timeout=8
             )
+            tap("home")
+            power.reset_mock()
+
+    @patch("tele.controller.subprocess.run")
+    def test_power_only_if_allowed(self, power):
+        self.ctrl.action("enter", {"mode": "shutdown"})
+        for action in ("shutdown", "reboot"):
+            self.ctrl.action(action)
+            self.assertEqual(self.events[-1][0], "error")
+        self.ctrl.action("leave")
+        self.api.env["TELE_ALLOW_SHUTDOWN"] = "1"
+        for action in ("shutdown", "reboot"):
+            self.ctrl.action(action)
+        self.assertIsNone(self.ctrl.power_job)
+        power.assert_not_called()
+
+    @patch("tele.controller.subprocess.run", side_effect=PermissionError)
+    def test_failed_reboot_shows_error_and_unlocks_controls(self, power):
+        self.api.env["TELE_ALLOW_SHUTDOWN"] = "1"
+        window = Window(self.ctrl, QSize(720, 1280))
+        self.addCleanup(window.close)
+        window.show()
+        window._enter("shutdown")
+        window.page.findChild(QAbstractButton, "reboot").click()
+        button = window.page.findChild(QAbstractButton, "confirm")
+        button.click()
+        self.wait(lambda: any(key == "error" for key, _ in self.events))
+        self.assertIn("전원", window.status.text())
+        self.assertTrue(button.isEnabled())
+        self.assertTrue(window.page.findChild(QAbstractButton, "cancel").isEnabled())
+        power.assert_called_once()
+
+    @patch("tele.controller.subprocess.run")
+    def test_queued_power_is_not_duplicated_or_run_after_leaving(self, power):
+        self.api.env["TELE_ALLOW_SHUTDOWN"] = "1"
+        self.ctrl.action("enter", {"mode": "shutdown"})
+        with patch.object(self.ctrl.work, "submit") as submit:
+            submit.return_value.done.return_value = False
+            self.ctrl.action("reboot")
+            self.ctrl.action("shutdown")
+            submit.assert_called_once()
+            queued = submit.call_args.args[0]
+        self.ctrl.action("leave")
+        queued()
+        power.assert_not_called()
 
     def test_simulated_reservation_does_not_send_or_log(self):
         self.ctrl.action("enter", {"mode": "reserve"})

@@ -45,7 +45,7 @@ class Demo(QObject):
     preferences = {**DEFAULTS, "ai_voice": "seoyeon", "ai_volume": 80, "ai_speed": 90}
 
     def action(self, name, data):
-        if name in ("reserve", "shutdown"):
+        if name in ("reserve", "shutdown", "reboot"):
             raise AssertionError("preview only")
         if name == "settings":
             self.changed.emit(name, data)

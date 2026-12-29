@@ -3,9 +3,9 @@ const url = new URL(location);
 const english = url.searchParams.get('lang') === 'en';
 if (english) {
   document.documentElement.lang = 'en';
-  document.title = 'Tele-Helper 1.5.1 · Remote phone support for families';
+  document.title = 'Tele-Helper 1.5.2 · Remote phone support for families';
   document.querySelector('meta[name="description"]').content =
-    'Get phone help from family or AI. Explore chat scrolling and camera snapshots for phone guidance in Tele-Helper 1.5.1.';
+    'Get phone help from family or AI. Explore the new Power menu in Tele-Helper 1.5.2.';
   document.querySelector('meta[property="og:title"]').content = document.title;
   document.querySelector('meta[property="og:description"]').content = document.querySelector('meta[name="description"]').content;
   for (const item of document.querySelectorAll('[data-en]')) item.textContent = item.dataset.en;
@@ -193,12 +193,12 @@ const screens = [
     related: 'settings', action: label('설정으로 돌아가기', 'Return to Settings')
   },
   {
-    id: 'shutdown', icon: 'power', name: label('종료', 'Shut down'),
-    title: label('기기를 끄기 전에 확인하기', 'Confirm before turning it off'),
+    id: 'shutdown', icon: 'power', name: label('전원', 'Power'),
+    title: label('기기를 끄거나 다시 시작하기', 'Power off or restart'),
     steps: [
-      label('홈에서 ‘종료’를 누르면 기기를 끌지 한 번 더 물어봐요.', 'Choose Shut down on the home screen to open the confirmation.'),
-      label('계속 쓰려면 ‘취소’를 눌러 홈으로 돌아가세요.', 'Choose Cancel to return home and keep using the device.'),
-      label('실제 기기에서 ‘전원 끄기’를 누르면 라즈베리파이만 꺼져요. 휴대폰은 그대로 켜져 있어요.', 'On the device, Power off shuts down the Raspberry Pi. Your phone stays on.')
+      label('‘완전히 꺼짐’을 고르고 ‘전원 끄기’를 누르면 기기가 꺼져요.', 'Choose Power off and confirm to leave the device off.'),
+      label('‘재부팅’을 고르고 ‘지금 재부팅’을 누르면 자동으로 다시 켜져요.', 'Choose Restart and confirm to turn the device back on automatically.'),
+      label('확인 전에 ‘뒤로’를 눌러 선택을 바꾸거나 ‘취소’를 눌러 홈으로 돌아가세요.', 'Before confirming, tap Back to change your choice or Cancel to return home.')
     ],
     related: 'home', action: label('홈으로 돌아가기', 'Back to Home')
   },
@@ -310,7 +310,7 @@ function showScreen(id, initial = false) {
     : view.alt ?? item.name + label(' 예시 화면', ' sample screen in Korean');
   picture.width = item.web ? (item.id === 'ssh' ? 1350 : 1340) : 720;
   picture.height = item.web ? (item.id === 'ssh' ? 890 : 850) : 1280;
-  picture.src = './assets/tour/' + view.id + '.png?v=1.5.1';
+  picture.src = './assets/tour/' + view.id + '.png?v=1.5.2';
   if (!initial) {
     const link = new URL(location);
     link.searchParams.set('screen', view.id);

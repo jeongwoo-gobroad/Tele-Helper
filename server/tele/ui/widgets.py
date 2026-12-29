@@ -70,7 +70,7 @@ def menu_for(helper_name):
         "learn": ("AI와", "외국어 학습하기", "amber", "sand"),
         "history": ("지원", "이력 보기", "steel", "silver"),
         "settings": ("", "설정", SUBTLE, "paper"),
-        "shutdown": ("", "종료", RED, "paper"),
+        "shutdown": ("", "전원", RED, "paper"),
     }
 
 

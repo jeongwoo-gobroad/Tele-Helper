@@ -235,6 +235,7 @@ class SharingTest(unittest.TestCase):
         tap = dict(type="device-tap", version=2, x=.5, y=.2)
         self.assertEqual(parse_command(json.dumps(tap)), tap)
         for data in (dict(tap, x=1), dict(tap, version=True), dict(tap, y=-1),
-                     dict(tap, action="shutdown"), dict(type="device-allow"),
+                     dict(tap, action="shutdown"), dict(tap, action="reboot"),
+                     dict(type="reboot"), dict(type="poweroff"), dict(type="device-allow"),
                      dict(type="device-scroll", version=1, direction=0)):
             self.assertIsNone(parse_command(json.dumps(data)))

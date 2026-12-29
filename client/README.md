@@ -1,4 +1,4 @@
-# Tele Helper web client 1.5.1
+# Tele Helper web client 1.5.2
 
 The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/). The app uses the Sites Vinext starter with a Worker API and one D1 table. React and Lucide provide the desktop interface. The public repository includes a portable manifest without the production project ID or secrets.
 
@@ -6,7 +6,7 @@ The public helper page is [Tele Helper](https://tele-helper.xoild.chatgpt.site/)
 
 ## 기기 관리
 
-기기에서 **가족한테 지원받기 → 기기 관리**로 음성 통화를 시작합니다. 웹에서 로그인한 뒤 **연결하기 → 기기 조작 요청**을 누르세요. 기기에서 **이번 통화만 허용**을 누르면 앱 화면이 열립니다. 화면에서 설정을 누르거나 이력 목록과 상세 내용을 읽을 수 있습니다. 마우스 휠이나 아래의 이동 버튼으로 긴 이력을 넘기세요. 카메라 설정을 열면 미리보기가 보이고 주변까지 범위를 넓힐 수 있습니다. 비밀번호, 전원, 디버깅, 외부 링크, 예약 발송과 새 AI 요청은 차단합니다. 웹의 **조작 끝내기**나 기기의 **조작 중지**로 통화를 유지하면서 앱 공유만 끝낼 수 있습니다. 통화 전체를 마치려면 **연결 종료**를 누르세요.
+기기에서 **가족한테 지원받기 → 기기 관리**로 음성 통화를 시작합니다. 웹에서 로그인한 뒤 **연결하기 → 기기 조작 요청**을 누르세요. 기기에서 **이번 통화만 허용**을 누르면 앱 화면이 열립니다. 화면에서 설정을 누르거나 이력 목록과 상세 내용을 읽을 수 있습니다. 마우스 휠이나 아래의 이동 버튼으로 긴 이력을 넘기세요. 카메라 설정을 열면 미리보기가 보이고 주변까지 범위를 넓힐 수 있습니다. 비밀번호, 전원 끄기와 재부팅, 디버깅, 외부 링크, 예약 발송과 새 AI 요청은 차단합니다. 웹의 **조작 끝내기**나 기기의 **조작 중지**로 통화를 유지하면서 앱 공유만 끝낼 수 있습니다. 통화 전체를 마치려면 **연결 종료**를 누르세요.
 
 ## 폰 관리
 

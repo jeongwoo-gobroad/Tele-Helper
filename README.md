@@ -1,10 +1,14 @@
-# Tele Helper 1.5.1
+# Tele Helper 1.5.2
 
 [한국어](README.ko.md) · [Project page](https://jeongwoo-gobroad.github.io/Tele-Helper/) · [Helper sign-in](https://tele-helper.xoild.chatgpt.site/) · [3D assembly](https://tele-advisor.xoild.chatgpt.site/)
 
 Tele Helper lets an older adult ask a family member or AI for help with a smartphone. A Raspberry Pi shows a close-up of the phone in the rear dock. The helper highlights a spot on the image. The person at the device reaches in from the side and taps their own phone. No phone-side agent or OS control permission is needed.
 
 <img alt="Tele-Advisor Astra desktop enclosure, CAD rendering" src="docs/assets/astra.png" width="650">
+
+## Power options in 1.5.2
+
+On the device, tap **전원 (Power)**. Choose **완전히 꺼짐 (Power off)** to leave the Raspberry Pi off or **재부팅 (Restart)** to turn it back on automatically. Confirm with **전원 끄기** or **지금 재부팅**. Back returns to the choices and Cancel returns home. Neither action affects the phone.
 
 ## Drag to read in 1.5.1
 
@@ -16,7 +20,7 @@ In AI phone guidance, choose a progress message and tap **보내기** (Send). On
 
 Open the family support tile and choose a voice call on the Pi. End the call before switching modes.
 
-- **기기 관리 (Device)** starts with audio. The web helper requests control with **기기 조작 요청**. After **이번 통화만 허용** on the Pi, the helper can navigate the app, change permitted settings and read conversation and support history. Only opening Camera settings shows a camera preview, which may expose more surroundings. Passwords, shutdown, debugging and sending bookings are unavailable remotely.
+- **기기 관리 (Device)** starts with audio. The web helper requests control with **기기 조작 요청**. After **이번 통화만 허용** on the Pi, the helper can navigate the app, change permitted settings and read conversation and support history. Only opening Camera settings shows a camera preview, which may expose more surroundings. Passwords, power off, restart, debugging and sending bookings are unavailable remotely.
 - **조작 중지** revokes app access while the call continues. Home inside the shared view returns to its menu. Use **공유 끝내기** at the top to end the call.
 - **폰 관리 (Phone)** shares camera video for pointers, boxes and notes. The person holding the phone taps it.
 - **설정 → 카메라** previews the four crop margins and rotation before saving. The default keeps the whole frame with zero additional rotation. See [camera settings](docs/hardware.md#카메라-화면과-ai에-보내는-사진).
@@ -69,7 +73,7 @@ At startup the app looks for the last protected network you connected to in Sett
 3. Point or highlight a cell. The grid covers the selected camera image, excluding the outer margins. Image detail determines whether to use 2, 4 or 8 columns. The row count keeps each cell close to square. The helper can override the column count. If someone moves the phone, mark the new position. Send a short note to the bottom of the parent’s display. End sharing before entering private information.
 4. Home or End sharing stops the call. A new call requires another tap on the device.
 
-The Korean touch UI also supports appointment requests via Gmail, step-by-step AI guidance, web-assisted questions with sources and charts, English and Japanese free conversation and eight study situations at three levels, local history, font and audio settings and confirmed shutdown. AI replies start with animated dots and appear progressively in one bubble. Speech uses the completed answer. Lessons show a flag, language and either the situation or 프리토킹 (free conversation). Choose light, dark or automatic colors based on locally calculated sunrise and sunset. Idle dimming defaults to five minutes. Select 1–120 minutes or zero to disable it. The first tap restores brightness. Appointment times are in Korea Standard Time. Sending a request does not confirm an appointment.
+The Korean touch UI also supports appointment requests via Gmail, step-by-step AI guidance, web-assisted questions with sources and charts, English and Japanese free conversation and eight study situations at three levels, local history, font and audio settings and confirmation before powering off or restarting. AI replies start with animated dots and appear progressively in one bubble. Speech uses the completed answer. Lessons show a flag, language and either the situation or 프리토킹 (free conversation). Choose light, dark or automatic colors based on locally calculated sunrise and sunset. Idle dimming defaults to five minutes. Select 1–120 minutes or zero to disable it. The first tap restores brightness. Appointment times are in Korea Standard Time. Sending a request does not confirm an appointment.
 
 [Touch guide](docs/ui.md) · [Models and Gmail](docs/services.md) · [Camera geometry](docs/hardware.md#camera-setup) · [Verification](docs/verification.md)
 
@@ -132,7 +136,7 @@ For [Wi-Fi setup](docs/hardware.md#와이파이-설치-점검), use NetworkManag
 
 The same scripts install [Kitten TTS 2 Mini](https://huggingface.co/KittenML/kitten-tts-2-mini) in a separate Python environment, verify the model and voices by SHA-256 and synthesize three test phrases. Run both installation scripts after upgrading an existing device. See the [license notes](docs/licenses.md#기기-내-음성-합성). With mock audio and `TELE_LOCAL_AUDIO_TEST=1`, local synthesis runs in memory without speaker playback. To save public samples in a new private directory, run `.venv-tts/bin/python -m checks.local_tts --full --save ~/tele-qa/voice-samples` from `~/tele`.
 
-For touchscreen shutdown, `sudo sh deploy/poweroff.sh` authorizes the current account to run the exact command `/usr/bin/systemctl poweroff` without a password. Review `/etc/sudoers.d/tele-helper-poweroff` before deploying a shared device.
+Run `sudo sh deploy/poweroff.sh` on installation or upgrade to 1.5.2. It grants the current account passwordless access to the exact commands `/usr/bin/systemctl poweroff` and `/usr/bin/systemctl reboot`. It upgrades the original rule but stops if it finds a custom `/etc/sudoers.d/tele-helper-poweroff`. Both actions require `TELE_ALLOW_SHUTDOWN=1` in the app service.
 
 The example environment starts with mock inputs and offline AI. Set `OPENAI_API_KEY`, `TELE_SITE` and `TELE_DEVICE_TOKEN` in `~/tele/.env`. Configure the [helper site](client/README.md). Set `TELE_OFFLINE=0` to enable paid AI requests and restart with `systemctl --user restart tele-helper`. Then clear Debugging in Settings. This saved choice takes precedence over the initial `TELE_MOCK_CAMERA` and `TELE_MOCK_AUDIO` flags. Offline mode keeps simulation on. Use `TELE_AUDIO_DEVICE=usb` for a digital USB headset with PipeWire or `default` for the existing ALSA route. [Gmail setup](docs/services.md) requires the sender’s permission. Mock audio and offline mode block outgoing mail.
 

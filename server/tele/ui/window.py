@@ -276,6 +276,8 @@ class Window(QWidget):
             self._enter("settings")
         elif self.step == "detail":
             self._history()
+        elif self.step == "power-confirm":
+            self._power_menu()
         elif self.step in ("level", "situation"):
             self._choices("language" if self.step == "level" else "level")
         elif self.step in ("lesson", "reviewing", "reviewed"):
@@ -301,10 +303,7 @@ class Window(QWidget):
             self._support_options()
             return
         if mode == "shutdown":
-            self._confirm(
-                "기기를 끌까요?", "이 기기의 전원이 꺼져요. 휴대전화는 계속 켜져 있어요.",
-                "전원 끄기", lambda: self.backend.action("shutdown", {}), danger=True,
-            )
+            self._power_menu()
         elif mode == "learn":
             self.lesson = {"practice": "study"}
             self._choices("language")
@@ -319,17 +318,42 @@ class Window(QWidget):
             self._conversation()
         self._activate()
 
-    def _confirm(self, title, text, action, callback, danger=False):
+    def _power_menu(self):
+        self.step = "power-menu"
+        self.status = None
         self._shell(self._menu_title(self.mode))
         t = self.theme
         self.body.addStretch()
-        self.body.addWidget(t.glyph(self.mode, 92, RED if danger else BLUE), 0, CENTER)
+        self.body.addWidget(t.label("전원을 어떻게 할까요?", 42, INK, True, CENTER))
+        self.body.addWidget(t.label("휴대전화 전원은 그대로예요.", 28, SUBTLE, align=CENTER))
+        self.body.addSpacing(self.p(36))
+        self.body.addWidget(t.button("완전히 꺼짐", lambda: self._power_confirm("shutdown"),
+                                     image="shutdown", tone="danger", name="poweroff", size=34, height=110))
+        self.body.addWidget(t.label("이 기기가 꺼진 채로 있어요.", 27, SUBTLE, align=CENTER))
+        self.body.addSpacing(self.p(24))
+        self.body.addWidget(t.button("재부팅", lambda: self._power_confirm("reboot"),
+                                     image="refresh", tone="primary", name="reboot", size=34, height=110))
+        self.body.addWidget(t.label("잠시 꺼졌다가 자동으로 다시 켜져요.", 27, SUBTLE, align=CENTER))
+        self.body.addStretch()
+        self.body.addWidget(t.button("취소", self._home, name="cancel"))
+
+    def _power_confirm(self, action):
+        self.step = "power-confirm"
+        off = action == "shutdown"
+        icon = "shutdown" if off else "refresh"
+        title = "기기를 끌까요?" if off else "다시 시작할까요?"
+        text = "다시 사용하려면 직접 켜야 해요." if off else "잠시 기다리면 자동으로 다시 켜져요."
+        self._shell(self._menu_title(self.mode))
+        t = self.theme
+        self.body.addStretch()
+        self.body.addWidget(t.glyph(icon, 92, RED if off else BLUE), 0, CENTER)
         self.body.addWidget(t.label(title, 42, INK, True, CENTER))
         self.body.addWidget(t.label(text, 30, SUBTLE, align=CENTER))
         self.body.addStretch()
         self._status()
-        self.body.addWidget(t.button(action, callback, tone="danger" if danger else "primary",
-                                     image=self.mode, name="confirm", height=94))
+        self.body.addWidget(t.button("전원 끄기" if off else "지금 재부팅",
+                                     lambda: self.backend.action(action, {}),
+                                     tone="danger" if off else "primary", image=icon, name="confirm", height=94))
         self.body.addWidget(t.button("취소", self._home, name="cancel"))
 
     def _status(self, text=""):
@@ -838,6 +862,10 @@ class Window(QWidget):
         self.backend.action("send", data)
 
     def _sync(self):
+        if self.step == "power-confirm":
+            for name in ("confirm", "cancel"):
+                self.page.findChild(QAbstractButton, name).setEnabled(not self.busy)
+            return
         if self.step == "ai_voice":
             self._sync_sample()
             return

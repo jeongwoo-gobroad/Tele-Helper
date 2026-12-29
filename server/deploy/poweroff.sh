@@ -1,5 +1,5 @@
 #!/bin/sh
-# Only the exact power-off command can be used without a password.
+# Only the two fixed power commands can be used without a password.
 set -eu
 test "$(id -u)" -eq 0
 user=${SUDO_USER:?Run with sudo from the touchscreen account}
@@ -8,7 +8,15 @@ id "$user" >/dev/null
 rule=/etc/sudoers.d/tele-helper-poweroff
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-printf '%s ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff\n' "$user" > "$tmp"
+legacy="$user ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff"
+printf '%s, /usr/bin/systemctl reboot\n' "$legacy" > "$tmp"
 visudo -cf "$tmp"
-if [ -e "$rule" ]; then cmp "$tmp" "$rule"; else install -m 0440 -o root -g root "$tmp" "$rule"; fi
+if [ -e "$rule" ] && ! cmp -s "$tmp" "$rule"; then
+    # Only upgrade the previous installer’s exact rule.
+    printf '%s\n' "$legacy" | cmp -s - "$rule" || {
+        echo "Custom $rule left unchanged." >&2
+        exit 1
+    }
+fi
+install -m 0440 -o root -g root "$tmp" "$rule"
 visudo -c >/dev/null
